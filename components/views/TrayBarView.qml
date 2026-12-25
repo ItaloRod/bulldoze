@@ -66,12 +66,6 @@ Item {
                         width: 16
                         height: 16
                         source: {
-                            const idStr = (modelData.id || "").toLowerCase();
-                            const titleStr = (modelData.title || "").toLowerCase();
-                            const tooltipStr = (modelData.tooltip || "").toLowerCase();
-                            if (idStr.includes("bitwarden") || titleStr.includes("bitwarden") || tooltipStr.includes("bitwarden")) {
-                                return "file:///home/paulo/.config/bulldoze/icons/bitwarden.svg";
-                            }
                             if (!modelData.icon) return "";
                             if (modelData.icon.startsWith("/") || modelData.icon.startsWith("file://") || modelData.icon.startsWith("image://")) {
                                 return modelData.icon.startsWith("/") ? ("file://" + modelData.icon) : modelData.icon;

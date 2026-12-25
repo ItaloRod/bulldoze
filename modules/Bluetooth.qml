@@ -49,7 +49,7 @@ QtObject {
     }
 
     function connectDevice(mac) {
-        if (!mac || root.isConnecting) return
+        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac) || root.isConnecting) return
         root.isConnecting = true
         root.lastError = ""
         actionProc.command = ["bluetoothctl", "connect", mac]
@@ -57,7 +57,7 @@ QtObject {
     }
 
     function disconnectDevice(mac) {
-        if (!mac || root.isConnecting) return
+        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac) || root.isConnecting) return
         root.isConnecting = true
         root.lastError = ""
         actionProc.command = ["bluetoothctl", "disconnect", mac]
@@ -65,15 +65,15 @@ QtObject {
     }
 
     function pairDevice(mac) {
-        if (!mac || root.isConnecting) return
+        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac) || root.isConnecting) return
         root.isConnecting = true
         root.lastError = ""
-        actionProc.command = ["sh", "-c", "bluetoothctl pairable on; bluetoothctl pair " + mac + " && bluetoothctl trust " + mac + " && bluetoothctl connect " + mac]
+        actionProc.command = ["sh", "-c", "bluetoothctl pairable on; bluetoothctl pair \"$1\" && bluetoothctl trust \"$1\" && bluetoothctl connect \"$1\"", "_", mac]
         actionProc.running = true
     }
 
     function removeDevice(mac) {
-        if (!mac) return
+        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac)) return
         actionProc.command = ["bluetoothctl", "remove", mac]
         actionProc.running = true
     }

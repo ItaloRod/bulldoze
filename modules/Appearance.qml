@@ -29,12 +29,13 @@ QtObject {
 
     function saveConfig() {
         const payload = JSON.stringify({ topBarIconColor: root.topBarIconColor })
-        writeProc.exec(["bash", "-c", "mkdir -p ~/.config/bulldoze && echo '" + payload + "' > '" + configPath + "'"])
+        writeProc.pendingPayload = payload + "\n"
+        writeProc.exec(["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/write-config.py").toString().replace("file://", "")), configPath])
     }
 
     property var readProc: Process {
         id: readProc
-        command: ["sh", "-c", "cat '" + root.configPath + "' 2>/dev/null || echo '{\"topBarIconColor\":\"white\"}'"]
+        command: ["sh", "-c", "cat \"$1\" 2>/dev/null || echo '{\"topBarIconColor\":\"white\"}'", "_", root.configPath]
         stdout: SplitParser {
             onRead: data => {
                 try {
@@ -49,6 +50,12 @@ QtObject {
 
     property var writeProc: Process {
         id: writeProc
+        stdinEnabled: true
+        property string pendingPayload: ""
+        onStarted: {
+            write(pendingPayload)
+            pendingPayload = ""
+        }
     }
 
     Component.onCompleted: loadConfig()

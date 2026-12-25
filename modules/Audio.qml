@@ -42,7 +42,7 @@ QtObject {
 
     function setDefaultSink(id) {
         if (!id) return
-        setSinkProc.command = [Quickshell.env("HOME") + "/.config/quickshell/bulldoze/scripts/bulldoze-audio.py", "set-sink", id.toString()]
+        setSinkProc.command = [decodeURIComponent(Qt.resolvedUrl("../scripts/bulldoze-audio.py").toString().replace("file://", "")), "set-sink", id.toString()]
         setSinkProc.running = true
     }
 
@@ -63,7 +63,7 @@ QtObject {
 
     property var sinksProc: Process {
         id: sinksProc
-        command: [Quickshell.env("HOME") + "/.config/quickshell/bulldoze/scripts/bulldoze-audio.py", "sinks"]
+        command: [decodeURIComponent(Qt.resolvedUrl("../scripts/bulldoze-audio.py").toString().replace("file://", "")), "sinks"]
         property string buffer: ""
 
         stdout: SplitParser {

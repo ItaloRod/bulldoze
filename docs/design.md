@@ -37,13 +37,12 @@ Bulldoze is a cohesive, translucent, glassmorphic desktop interface composed of:
    - **Corner Hot Zone**: Hovering on the bottom-right corner hot zone reveals the latest notification immediately (or empty state). Closes immediately on mouse exit.
    - **2s Dwell Expansion**: Hovering for 2 seconds expands upwards into a stacked list of up to 4 cards (BottomToTop ordering: newest at bottom, older stacked upwards) with mouse wheel scroll for >4 items.
    - **Actions**: Individual dismiss button (``) and clear-all icon button (``) at the bottom of the expanded stack.
-6. **Bottom Floating Spotlight Launcher (`BottomLauncher.qml`, `shell.qml`)**:
-   - Floating search island positioned at bottom center ($640 \times 480\text{px}$, $y = \text{screen.height} - 480 - 8$).
-   - **Inverted Hierarchy**: Search input bar at the bottom (`ESC` badge, autofocus) and results list expanding upwards above it with compact typography (13px titles, 11px categories, 22x22 icons).
+6. **Bottom Floating Spotlight (`Spotlight.qml`, `shell.qml`)**:
+   - Separate search overlay opened through the shell shortcut/IPC. `BottomLauncher.qml` is a legacy component and is not instantiated by the current shell.
 7. **Centered Floating Lock Screen (`LockScreen.qml`, `LiquidGlass.qml`)**: A floating Liquid Glass card ($680 \times 380\text{px}$) centered horizontally and vertically on the screen with backdrop blur.
 8. **Centered Floating QuickShell Greeter (`greeter.qml`, `Greeter.qml`, `LiquidGlass.qml`)**: The system login screen executed by `greetd`, matching the Lock Screen's centered floating Liquid Glass card architecture ($680 \times 400\text{px}$).
-9. **Gaming Settings Modal (`GamingSettingsModal.qml`)**: Centered floating glass modal ($640 \times 560\text{px}$).
-10. **Wallpaper Engine Manager Modal (`WallpaperManagerModal.qml`)**: Centered floating glass modal ($920 \times 640\text{px}$).
+9. **Gaming Settings (`components/views/GamingSettingsBarView.qml`)**: Gaming configuration view presented through the launcher.
+10. **Wallpaper Manager (`components/views/WallpaperBarView.qml`)**: Wallpaper management view presented through the launcher.
 
 ---
 
@@ -215,10 +214,9 @@ All components in the Bulldoze shell must consume tokens exclusively from `compo
 - `statusSpacing: 12px` (gap between status buttons).
 - `workspaceSpacing: 6px` (gap between workspace indicators).
 
-## 3.5 Motion & Animation Tokens (Calibrated for 240Hz High Refresh Rate)
+## 3.5 Motion & Animation Tokens
 
-Bulldoze motion design implements organic, tactile, and responsive micro-interactions calibrated for **high refresh rate displays (240Hz)**:
-- **High-Rate Fluidity**: At 240Hz (frame interval $\approx 4.16\text{ms}$), animations render across 60–90 distinct sub-frame steps, delivering seamless physical inertia without stutter.
+Bulldoze defines animation durations in milliseconds. At 240Hz these durations correspond to the nominal frame counts below; actual frame pacing depends on the display, compositor, GPU load, and animation implementation. The tokens do not guarantee stutter-free rendering.
 - **Sticky Elastic Spring ("Pegajoso")**: Entrances and expansions use `Easing.OutBack` with overshoot tokens (`stickyOvershoot: 1.15`, `buttonOvershoot: 1.30`, LockScreen/Greeter overshoot: `1.25`) giving UI panels a tactile, organic landing feeling.
 - **Zero Heavy Render Passes**: Only `opacity`, local `Translate` (`x`, `y`), and `scale` transitions.
 - **Static Blur**: Blur is provided exclusively by Hyprland (`bulldoze-*` namespaces) and `LiquidGlass.qml` backdrop sampling. Blur radius is never dynamically animated in QML.
@@ -226,12 +224,12 @@ Bulldoze motion design implements organic, tactile, and responsive micro-interac
 
 | Token | Duration | Easing Curve | Application |
 | :--- | :---: | :---: | :--- |
-| `animDurationMicro` | **120ms** | `Easing.OutCubic` | Micro-flash, ripple feedback (~30 frames @ 240Hz). |
-| `animDurationFast` | **180ms** | `Easing.OutCubic` | Hover states, button press scaling, switch toggling (~45 frames @ 240Hz). |
-| `animDurationNormal` | **260ms** | `Easing.OutCubic` | Workspace pill morphing, OSD bar fill (~65 frames @ 240Hz). |
-| `animDurationSticky` | **320ms** | `Easing.OutBack` (overshoot 1.15) | Floating side pill panels, toast entrances, card transitions (~75 frames @ 240Hz). |
-| `animDurationSlow` | **360ms** | `Easing.OutCubic` | Launcher modal, lockscreen intro sequences (~85 frames @ 240Hz). |
-| `animDurationExit` | **200ms** | `Easing.InCubic` / `InQuad` | Snappy closing / exit transitions (~50 frames @ 240Hz). |
+| `animDurationMicro` | **120ms** | `Easing.OutCubic` | Micro-flash, ripple feedback (~29 frames at 240Hz). |
+| `animDurationFast` | **180ms** | `Easing.OutCubic` | Hover states, button press scaling, switch toggling (~43 frames at 240Hz). |
+| `animDurationNormal` | **260ms** | `Easing.OutCubic` | Workspace pill morphing, OSD bar fill (~62 frames at 240Hz). |
+| `animDurationSticky` | **320ms** | `Easing.OutBack` (overshoot 1.15) | Floating side pill panels, toast entrances, card transitions (~77 frames at 240Hz). |
+| `animDurationSlow` | **360ms** | `Easing.OutCubic` | Launcher, lockscreen intro sequences (~86 frames at 240Hz). |
+| `animDurationExit` | **200ms** | `Easing.InCubic` / `InQuad` | Closing transitions (~48 frames at 240Hz). |
 | `notchExpandDuration`| **340ms** | `Easing.OutBack` (overshoot 1.15) | Dynamic island hover expansion. |
 | `notchCollapseDuration`| **240ms**| `Easing.InOutCubic` | Smooth island collapse when mouse leaves. |
 | `stickyOvershoot` | **1.15** | --- | Elastic bounce coefficient for floating panels. |
@@ -265,13 +263,11 @@ Bulldoze motion design implements organic, tactile, and responsive micro-interac
   - **Hover Persistence**: Stays open while cursor is inside; closes immediately when cursor leaves the area.
   - **Spotlight Coexistence**: Closes instantly when Spotlight (`SUPER + D`) opens; switching workspaces while Spotlight is open closes Spotlight and shows the workspace bar for 2 seconds.
 
-## 4.3 Application Launcher (`BottomLauncher.qml`, `shell.qml`)
-- **Type**: Floating search island positioned at bottom center ($640 \times 480\text{px}$, $y = \text{screen.height} - 480 - 8$).
-- **Inverted Hierarchy**: Search input bar at the bottom (`ESC` badge, autofocus) and results list expanding upwards above it with compact typography (13px titles, 11px categories, 22x22 icons).
-- **Liquid Glass Geometry**: Encapsulated in `LiquidGlass.qml` with `radiusIsland` (28px), standard shadow, specular top highlight, and background blur.
+## 4.3 Legacy Bottom Launcher (`BottomLauncher.qml`)
+This component remains in the repository but is not instantiated by the current shell. The active search overlay is `Spotlight.qml`; the category launcher is `LauncherBarView.qml` inside the top Dynamic Island.
 
 ## 4.4 Central Launcher / System Hub (`LauncherBarView.qml`)
-- **Central Launcher View (`LauncherBarView.qml`, 920x640px)**:
+- **Central Launcher View (`LauncherBarView.qml`)** expands from the top Dynamic Island to approximately 33% of screen width and 50% of screen height:
   - Accessible via hovering the resting closed island or global shortcut `Super + H` (`SUPER + H`).
   - **Top Centered Horizontal Category Rail**: Centered horizontal row of 6 category icons (Home, Wi-Fi, Bluetooth, Som, Wallpapers, Gaming) independent of scroll, providing 100% full width to the content area below. Default landing category is **Home**.
   - **Home Tab (`Início`)**:
@@ -387,16 +383,14 @@ Bulldoze motion design implements organic, tactile, and responsive micro-interac
   - Password Input: Pill container (`radiusItem`, `itemFill`, 1px `glassBorderSubtle`), password echo mode, visibility toggle (`""`/`""`), submit button, and PAM horizontal shake animation upon invalid attempt.
 - **Integrated Power Actions**: Icon-only action tiles ($36 \times 36\text{px}$) for Suspender (`systemctl suspend`), Reiniciar (`systemctl reboot`), Desligar (`systemctl poweroff`) with tactile hover scaling (`buttonOvershoot: 1.30`) and upward tooltip tags in `pt-BR`.
 
-## 4.12 QuickShell Greeter / Login Screen (`greeter.qml`, `Greeter.qml`, `LiquidGlass.qml`)
+## 4.12 QuickShell Greeter / Login Screen (`greeter.qml`, `Greeter.qml`)
 - **Type**: Display Manager / Greeter Session for `greetd` (`WlrLayer.Overlay`, `WlrKeyboardFocus.Exclusive`, `quickshell -p /etc/greetd/bulldoze-greeter`).
 - **Layer Namespace**: `"bulldoze-greeter"`.
 - **Surface Transparency & 100% Natural Wallpaper Fidelity**:
   - `PanelWindow.color` is strictly `"transparent"`.
-  - **Zero Background Darkening Veil**: Strictly zero full-screen darkening overlays (`#30000000` or similar). Displays the native wallpaper of `/var/lib/greetd/Wallpaper_greeter.png`.
-- **Centered Floating Liquid Glass Card Architecture**:
-  - High-fidelity login card ($680 \times 400\text{px}$) floats centered vertically and horizontally on the screen (`anchors.centerIn: parent`), fully unified with the Lock Screen design language.
-  - Perimeter frame removed completely; card-level backdrop blur container with `radiusIslandLarge` (32px).
-  - Enclosed in `LiquidGlass.qml` with standard shadow and specular highlights.
+  - Displays the wallpaper at `/var/lib/greetd/Wallpaper_greeter.png` with the subtle `#20000000` full-screen overlay currently defined in `Greeter.qml`.
+- **Centered Login Card**:
+  - The current QML centers the login card over the wallpaper. Its styling is implemented directly in `Greeter.qml`; it does not use `LiquidGlass.qml` or a backdrop blur container.
 - **240Hz Dynamic Intro & Exit Motion**:
   - Intro expansion on startup with `Easing.OutBack` (overshoot 1.25, 380ms) and collapses smoothly on login success.
 - **Identity & Multi-User Switcher**:
@@ -412,8 +406,8 @@ Bulldoze motion design implements organic, tactile, and responsive micro-interac
 - **Integrated Power Actions**: Icon-only action tiles ($36 \times 36\text{px}$) for Suspender, Reiniciar, and Desligar with upward tooltip reveal tags in `pt-BR`.
 - **Backend IPC Client (`scripts/greetd-client.py`)**: Python-based JSON-RPC client communicating over `$GREETD_SOCK`.
 - **Automated Full-Package Deployment (`scripts/install-greeter.sh`)**:
-  - Copies all `components/*` (including `LiquidGlass.qml`) and `modules/*` to `/etc/greetd/bulldoze-greeter/` with permissions `root:greeter` (755).
-  - Configures `/usr/local/bin/bulldoze-greeter-start` to invoke wallpaper setup and `quickshell -p /etc/greetd/bulldoze-greeter`.
+  - Copies only the QML components and scripts required by the greeter to `/etc/greetd/bulldoze-greeter/`, with restricted `root:greeter` ownership and permissions.
+  - Configures greetd to launch Quickshell with the installed greeter entry point.
 
 ------------------------------------------------------------------------
 

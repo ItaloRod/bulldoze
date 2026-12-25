@@ -39,16 +39,11 @@
 - **Margens**: `islandMargin: 8` (afastamento padrão das bordas da tela).
 - **Espaçamentos**: `spacingXs: 4`, `spacingSm: 8`, `spacingMd: 12`, `spacingLg: 16`, `spacingXl: 20`, `spacingXxl: 24`, `contentInset: 18`, `groupSpacing: 12`, `statusSpacing: 12`, `workspaceSpacing: 6`.
 
-### 2.3 Motion & Animações (Calibrado para 240Hz High Refresh Rate)
+### 2.3 Motion & Animações (Durações em ms)
 - **Física Pegajosa / Elástica ("Sticky Spring")**: Entradas usam `Easing.OutBack` com `stickyOvershoot: 1.15` (ou 1.25 no LockScreen/Greeter) para criar amortecimento orgânico nos painéis flutuantes.
 - **Saídas Rápidas**: Saídas usam decaimento direto (`Easing.InCubic` / `Easing.InQuad`).
 - **Tokens de Duração (`Theme.qml`)**:
-  - `animDurationMicro: 120ms` --- Flash de cor, ripples interativos (~30 frames @ 240Hz).
-  - `animDurationFast: 180ms` --- Hover de itens, clique, switches (~45 frames @ 240Hz).
-  - `animDurationNormal: 260ms` --- Workspace pills, sliders (~65 frames @ 240Hz).
-  - `animDurationSticky: 320ms` --- Pílulas laterais, toasts, expansão de cards (~75 frames @ 240Hz).
-  - `animDurationSlow: 360ms` --- Modais e aberturas completas (~85 frames @ 240Hz).
-  - `animDurationExit: 200ms` --- Fechamento ágil (~50 frames @ 240Hz).
+  - As durações são valores em milissegundos; as contagens de frames a 240Hz são estimativas nominais, não uma garantia de fluidez.
   - `notchExpandDuration: 340ms` --- Expansão suave da ilha no hover (`Easing.OutBack`).
   - `notchCollapseDuration: 240ms` --- Recolhimento da ilha ao retirar o mouse (`Easing.InOutCubic`).
   - `stickyOvershoot: 1.15` --- Fator de overshoot elástico dos painéis.
@@ -77,19 +72,18 @@
   - **Hover na Borda Inferior**: Zona de toque de 240x24px na base da tela (registrada em `mask: Region`) aciona a barra imediatamente. Permanece visível enquanto o cursor estiver dentro; fecha imediatamente ao sair.
   - **Coexistência com Spotlight**: Ao abrir o Spotlight (`SUPER + D`), a barra de workspaces fecha imediatamente. Ao trocar de workspace com o Spotlight aberto, o Spotlight fecha e a barra é exibida por 2 segundos.
 
-### 3.3 Lançador de Aplicativos Inferior (`BottomLauncher.qml`, `shell.qml`)
-- **Dock de Pesquisa Invertido Flutuante**: Posicionado na base ($640 \times 480\text{px}$, $y = \text{screen.height} - 480 - 8$).
-- **Hierarquia Invertida**: Barra de busca com autofoco na base e lista de aplicativos expandindo-se para cima com navegação por teclado e acabamento Liquid Glass com `radiusIsland: 28`.
+### 3.3 Launcher Central na Dynamic Island (`shell.qml`, `LauncherBarView.qml`)
+- A ilha superior se expande após 250 ms de hover para aproximadamente 33% da largura e 50% da altura da tela.
+- O conteúdo fica dentro do painel expandido, com navegação por categorias e rolagem vertical. `BottomLauncher.qml` é legado e não é instanciado pelo shell atual.
 
 ### 3.4 Barra Lateral de Volume (`AudioBarView.qml`, `shell.qml`)
 - **Pílula Flutuante na Borda Esquerda**: Flutuante a 8px da borda esquerda ($x = 8, y = (\text{screen.height} - 230)/2$, $48 \times 230\text{px}$).
 - **Controles Verticais**: Ícone de som com alternância rápida de mudo, slider vertical fino e botão de engrenagem para navegação direta até a aba de Som dos Ajustes.
 - **OSD Inteligente (2s)**: Surge automaticamente ao pressionar atalhos de volume do teclado e recolhe em 2 segundos (pausando o timer se o mouse estiver sobreposto).
 
-### 3.5 Modal Flutuante de Configurações de Jogos (`GamingSettingsModal.qml`)
-- **Modal Centralizado Flutuante**: Janela centralizada ampla ($640 \times 560\text{ px}$) com rolagem suave (`Flickable`), cantos arredondados de $22\text{px}$ (`radiusModal`) e acabamento em vidro translúcido escuro.
-- **Aba Gamescope (Completa)**: HDR Nativo, VRR / Adaptive Sync, Seletores de Taxa de Atualização (**240Hz**, 165Hz, 144Hz, 120Hz, 60Hz), AMD FSR, e trava de cursor (`--force-grab-cursor`).
-- **Aba MangoHud (Completa)**: Presets rápido, GPU/CPU metrics, e layout HUD.
+### 3.5 Configurações de Jogos (`components/views/GamingSettingsBarView.qml`)
+- Configurações exibidas como uma aba do launcher/Central de Controle, não como modal independente.
+- Inclui opções para Gamescope e MangoHud; a compatibilidade das opções depende das versões instaladas e do hardware.
 
 ### 3.6 Central de Notificações no Canto Inferior Direito (`NotificationBarView.qml`, `shell.qml`, `modules/Notifications.qml`)
 - **Pílula Flutuante no Canto**: Flutuante no canto inferior direito com 8px de margem ($x = \text{screen.width} - 380 - 8, y = \text{screen.height} - \text{height} - 8$).
@@ -111,13 +105,13 @@
 - **Autenticação & Feedback**: Avatar circular mascarado (`MultiEffect`), nome do usuário, campo de senha em pílula com alternador de visibilidade e animação de tremor (*shake*) em falha PAM.
 - **Ações de Energia Integradas**: Botões estilizados no rodapé ($36 \times 36\text{px}$) para Suspender, Reiniciar e Desligar com tooltips em `pt-BR`.
 
-### 3.9 QuickShell Greeter / Login Manager (`greeter.qml`, `Greeter.qml`, `LiquidGlass.qml`)
+### 3.9 QuickShell Greeter / Login Manager (`greeter.qml`, `components/Greeter.qml`)
 - **Card Flutuante Centralizado**: Card de login de alta fidelidade ($680 \times 400\text{px}$) centralizado vertical e horizontalmente na tela (`anchors.centerIn: parent`), unificado à linguagem visual da Lock Screen.
-- **Acabamento Liquid Glass & Sombra**: Envolto em `LiquidGlass.qml` com pontos de luz especular e sombra padrão unificada, com desfoque de fundo restrito ao container do card (`radiusIslandLarge: 32`).
+- **Visual do Greeter**: O componente desenha seu próprio card sobre o wallpaper, com véu escuro leve e sem `LiquidGlass.qml`; o tratamento visual deve acompanhar o QML atual.
 - **Identidade, Multi-Usuário e Seletor de Sessão**: Avatar com máscara arredondada (`MultiEffect`), seletor de sessão Wayland em pílula translúcida, e dropdown multi-usuário.
 - **Autenticação & Feedback**: Campo de senha em pílula com alternador de visibilidade, botão de login ``, spinner `` e animação de tremor (*shake*).
 - **Backend IPC Greetd (`scripts/greetd-client.py`)**: Cliente JSON-RPC via socket UNIX (`$GREETD_SOCK`).
-- **Instalação Automatizada (`scripts/install-greeter.sh`)**: Copia recursivamente todos os componentes (incluindo `LiquidGlass.qml`) e módulos para `/etc/greetd/bulldoze-greeter/` com permissões `root:greeter` (755).
+- **Instalação Automatizada (`scripts/install-greeter.sh`)**: Instala apenas o QML e scripts exigidos pelo greeter, com permissões `root:greeter` restritas.
 
 ---
 
@@ -156,14 +150,14 @@ hl.layer_rule({
 
 ## 5. Critérios de Qualidade & Implementação
 
-1. **Tokens Centralizados**: 100% dos estilos e durações de animação consumidos estritamente de `Theme.qml`.
+1. **Tokens Centralizados**: Valores visuais compartilhados devem vir de `Theme.qml`; exceções locais precisam ser justificadas pelo componente.
 2. **Liberdade Total das Bordas**: Remoção completa da moldura perimetral (`unifiedShape`) e de curvas côncavas aos bezels. Todos os componentes flutuam como Dynamic Islands ou pílulas com margem de 8px (`islandMargin: 8`).
 3. **Efeito Liquid Glass & Sombra Padrão**: Todos os componentes de vidro implementam pontos de luz especular superior (`glassBorderTop`), reflexo inferior (`glassBorderBottom`), refração difusa interna (`glassHighlight`) e a sombra unificada (`#59000000`, radius 20, offset Y 6).
 4. **Cards de Autenticação Centralizados**: LockScreen e Greeter flutuam perfeitamente centralizados vertical e horizontalmente na tela.
-5. **Calibração 240Hz & Efeito Pegajoso**: Entradas utilizam `Easing.OutBack` com overshoot de 1.15 a 1.25 para um toque tátil/orgânico suave sem travamentos ou quebras de framerate.
+5. **Movimento**: Entradas podem usar `Easing.OutBack` com overshoot controlado; a fluidez real depende do compositor, display e carga do sistema.
 6. **Zero Cores Sólidas Opacas & Zero Véus de Fundo**: Nenhuma superfície opaca preta/azul e nenhum véu artificial escurecendo o wallpaper do desktop, LockScreen ou Greeter. Apenas vidro translúcido com blur do compositor.
-7. **0 Erros de Sintaxe / Lint**: Validação estrita via `qmllint`.
-8. **Localização em Português Brasileiro (pt-BR)**: 100% dos textos, labels, botões, modais e formatação de datas (usando `Qt.locale("pt_BR")`) devem estar em português brasileiro.
+7. **Sintaxe / Lint**: Validar QML e scripts com ferramentas compatíveis com as versões suportadas antes de publicar.
+8. **Localização em Português Brasileiro (pt-BR)**: Textos e datas da interface devem usar pt-BR; revisar exceções e conteúdo fornecido por aplicativos.
 9. **Padrão de Módulos Singleton (`modules/`)**: Módulos de lógica e backend (`Bluetooth.qml`, `Network.qml`, `Audio.qml`, `Gaming.qml`, `UserProfile.qml`, `Notifications.qml`) instanciados **exclusivamente como singletons no `shell.qml`**.
 10. **Processos e Parsers de I/O (`Quickshell.Io`)**: Leituras de `stdout`/`stderr` de subprocessos devem utilizar estritamente `SplitParser` de `Quickshell.Io`.
 11. **Gerenciamento de Processos Desanexados**: Execuções em segundo plano do QuickShell devem usar sessões desanexadas (`setsid`).

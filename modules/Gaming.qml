@@ -16,8 +16,6 @@ QtObject {
 
     // Bulldoptimizer Advanced Options (AMD Radeon Tuning)
     property bool boWallpaperStatic: true
-    property bool boHyprlandEffects: true
-    property bool boAmdDpm: true
     property bool boRadvOptimizations: true
 
     // Gamescope Advanced Options
@@ -118,9 +116,9 @@ QtObject {
         if (gsHdr) args += " --hdr-enabled"
         if (gsHdrItm) args += " --hdr-itm-enabled"
         if (gsHdrSdrNits !== 400 && gsHdrSdrNits > 0) args += " --hdr-sdr-content-nits " + gsHdrSdrNits
-        if (gsFsr) {
-            args += " -F " + (gsScalerFilter || "fsr") + " --fsr-sharpness " + gsFsrSharpness
-        } else if (gsScalerFilter && gsScalerFilter !== "fsr" && gsScalerFilter !== "linear" && gsScalerFilter !== "auto") {
+        if (gsFsr && gsScalerFilter === "fsr") {
+            args += " -F fsr --fsr-sharpness " + gsFsrSharpness
+        } else if (gsScalerFilter === "nis" || gsScalerFilter === "linear" || gsScalerFilter === "nearest") {
             args += " -F " + gsScalerFilter
         }
         if (gsIntegerScaling) {
@@ -232,6 +230,7 @@ QtObject {
         gsBorderless = !!preset.borderless
         gsForceGrabCursor = !!preset.force_grab_cursor
         gsFsr = !!preset.fsr
+        gsScalerFilter = preset.scaler_filter || (gsFsr ? "fsr" : "auto")
         gsFsrSharpness = preset.fsr_sharpness !== undefined ? preset.fsr_sharpness : 2
         saveConfig()
     }
@@ -302,6 +301,7 @@ QtObject {
 
     function setScalerFilter(f) {
         gsScalerFilter = f
+        gsFsr = (f === "fsr")
         saveConfig()
     }
 
@@ -332,21 +332,8 @@ QtObject {
     }
 
     function applyBulldoptimizer(enabled) {
-        if (enabled) {
-            if (boHyprlandEffects) {
-                hyprOptProc.exec(["sh", "-c", "hyprctl keyword decoration:blur:enabled false && hyprctl keyword decoration:shadow:enabled false && hyprctl keyword animations:enabled false && hyprctl keyword render:direct_scanout 1 2>/dev/null || true"])
-            }
-            if (boAmdDpm) {
-                gpuOptProc.exec(["sh", "-c", "for f in /sys/class/drm/card*/device/power_dpm_force_performance_level; do [ -w \"$f\" ] && echo high > \"$f\"; done; for p in /sys/class/drm/card*/device/pp_power_profile_mode; do [ -w \"$p\" ] && echo 1 > \"$p\"; done || true"])
-            }
-        } else {
-            if (boHyprlandEffects) {
-                hyprOptProc.exec(["sh", "-c", "hyprctl keyword decoration:blur:enabled true && hyprctl keyword decoration:shadow:enabled true && hyprctl keyword animations:enabled true 2>/dev/null || true"])
-            }
-            if (boAmdDpm) {
-                gpuOptProc.exec(["sh", "-c", "for f in /sys/class/drm/card*/device/power_dpm_force_performance_level; do [ -w \"$f\" ] && echo auto > \"$f\"; done; for p in /sys/class/drm/card*/device/pp_power_profile_mode; do [ -w \"$p\" ] && echo 0 > \"$p\"; done || true"])
-            }
-        }
+        // No persistent compositor or GPU sysfs changes are made here.
+        // Keep the function for callers from older configurations.
     }
 
     function toggleMangohud() {
@@ -367,8 +354,6 @@ QtObject {
             "gamescope": gamescopeEnabled,
             "bulldoptimizer_config": {
                 "wallpaper_static": boWallpaperStatic,
-                "hyprland_effects": boHyprlandEffects,
-                "amd_dpm": boAmdDpm,
                 "radv_optimizations": boRadvOptimizations
             },
             "gamescope_args": buildGamescopeArgs(),
@@ -412,15 +397,13 @@ QtObject {
                 "hud_compact": mhCompact
             }
         }
-        const jsonStr = JSON.stringify(payload, null, 2)
+        const jsonStr = JSON.stringify(payload)
         const mangohudConf = buildMangohudConfFile()
-        
-        writeProc.exec([
-            "bash", "-c",
-            "mkdir -p ~/.config/bulldoze ~/.config/MangoHud && " +
-            "cat << 'EOF' > '" + configPath + "'\n" + jsonStr + "\nEOF\n" +
-            "cat << 'EOF' > '" + mangohudConfPath + "'\n" + mangohudConf + "\nEOF\n"
-        ])
+
+        writeProc.pendingPayload = jsonStr + "\n"
+        writeProc.exec(["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/write-config.py").toString().replace("file://", "")), configPath])
+        hudWriteProc.pendingPayload = JSON.stringify(mangohudConf) + "\n"
+        hudWriteProc.exec(["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/write-config.py").toString().replace("file://", "")), mangohudConfPath])
     }
 
     function loadConfig() {
@@ -431,7 +414,7 @@ QtObject {
 
     property var readProc: Process {
         id: readProc
-        command: ["sh", "-c", "cat '" + root.configPath + "' 2>/dev/null | tr '\\n' ' '"]
+        command: ["sh", "-c", "cat \"$1\" 2>/dev/null | tr '\\n' ' '", "_", root.configPath]
         stdout: SplitParser {
             onRead: data => {
                 try {
@@ -444,8 +427,6 @@ QtObject {
                     if (parsed.bulldoptimizer_config) {
                         const bc = parsed.bulldoptimizer_config
                         root.boWallpaperStatic = bc.wallpaper_static !== undefined ? !!bc.wallpaper_static : true
-                        root.boHyprlandEffects = bc.hyprland_effects !== undefined ? !!bc.hyprland_effects : true
-                        root.boAmdDpm = bc.amd_dpm !== undefined ? !!bc.amd_dpm : true
                         root.boRadvOptimizations = bc.radv_optimizations !== undefined ? !!bc.radv_optimizations : true
                     }
                     
@@ -507,14 +488,21 @@ QtObject {
 
     property var writeProc: Process {
         id: writeProc
+        stdinEnabled: true
+        property string pendingPayload: ""
+        onStarted: {
+            write(pendingPayload)
+            pendingPayload = ""
+        }
     }
 
-    property var hyprOptProc: Process {
-        id: hyprOptProc
-    }
-
-    property var gpuOptProc: Process {
-        id: gpuOptProc
+    property var hudWriteProc: Process {
+        stdinEnabled: true
+        property string pendingPayload: ""
+        onStarted: {
+            write(pendingPayload)
+            pendingPayload = ""
+        }
     }
 
     Component.onCompleted: loadConfig()

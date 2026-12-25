@@ -1,4 +1,4 @@
-# 🚜 Bulldoze 3.0 — Glassmorphic Desktop Shell for Linux
+# 🚜 Bulldoze 3.5.2 — Glassmorphic Desktop Shell for Linux
 
 [![Wayland](https://img.shields.io/badge/Wayland-Hyprland-0055FF.svg?logo=wayland&logoColor=white)](https://hyprland.org)
 [![Quickshell](https://img.shields.io/badge/Framework-Quickshell-FF4081.svg)](https://quickshell.org/)
@@ -6,7 +6,7 @@
 [![Arch Linux](https://img.shields.io/badge/OS-Arch_Linux-1793D1.svg?logo=archlinux&logoColor=white)](https://archlinux.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-**Bulldoze 3.0** é um projeto de desktop shell para Linux, desenvolvido com **QtQuick / QML** e integrado ao ecossistema **Wayland**. O projeto é pensado principalmente para **Arch Linux** e **Hyprland**, com foco em uma interface moderna, modular e altamente personalizável.
+**Bulldoze 3.5.2** é um projeto de desktop shell para Linux, desenvolvido com **QtQuick / QML** e integrado ao ecossistema **Wayland**. O projeto é pensado principalmente para **Arch Linux** e **Hyprland**, com foco em uma interface moderna, modular e altamente personalizável.
 
 O Bulldoze busca oferecer uma experiência visual baseada em superfícies translúcidas, animações suaves e integração com ferramentas do sistema, mantendo as dependências externas separadas do código do projeto.
 
@@ -36,9 +36,9 @@ O Bulldoze busca oferecer uma experiência visual baseada em superfícies transl
 | Componente | Arquivo / Área | Descrição |
 | :--- | :--- | :--- |
 | **Dynamic Islands** | `shell.qml`, `components/` | Ilhas e pílulas flutuantes superiores, inferiores e laterais com Liquid Glass. |
-| **Launcher** | `components/Launcher.qml` | Lançador de aplicativos com busca e navegação por teclado. |
-| **Gaming Hub** | `components/GamingSettingsModal.qml`, `modules/Gaming.qml` | Interface para configurar recursos relacionados a jogos e ferramentas externas. |
-| **Wallpaper Manager** | `components/WallpaperManagerModal.qml` | Interface para gerenciamento de wallpapers compatíveis com ferramentas externas. |
+| **Launcher e configurações** | `components/views/LauncherBarView.qml`, `components/ControlCenter.qml` | Launcher, busca e abas de configuração. |
+| **Gaming Hub** | `components/views/GamingSettingsBarView.qml`, `modules/Gaming.qml` | Configurações para o wrapper de jogos e ferramentas externas. |
+| **Wallpaper Manager** | `components/views/WallpaperBarView.qml`, `modules/WallpaperEngine.qml` | Interface para wallpapers gerenciados por ferramentas externas. |
 | **Notificações** | `components/NotificationCenter.qml` | Exibição e histórico de notificações. |
 | **OSD** | `components/Osd.qml` | Feedback visual para ações como volume e mute em cápsula flutuante. |
 | **Lock Screen** | `components/LockScreen.qml` | Tela de bloqueio flutuante centralizada com Liquid Glass. |
@@ -54,7 +54,7 @@ O projeto segue uma direção visual inspirada em **glassmorphism** e **Liquid G
 - componentes estruturados como **Dynamic Islands** e pílulas flutuantes destacadas das bordas;
 - sombra padrão unificada em todos os elementos da interface e nas janelas do compositor;
 - cantos e transições arredondadas orgânicas;
-- animações suaves calibradas para 240Hz;
+- durações de animação definidas em tokens, com comportamento sujeito à taxa de atualização e carga do sistema;
 - adaptação a diferentes resoluções e taxas de atualização;
 - localização integral em português brasileiro (`pt-BR`).
 
@@ -129,6 +129,10 @@ O código do projeto não deve ser interpretado como uma auditoria de segurança
 - NetworkManager
 - BlueZ / `bluez-utils`
 - Python 3
+- `jq` (wrapper de jogos)
+- `nmcli` / NetworkManager (gerenciamento de Wi-Fi)
+- `bluetoothctl` / BlueZ (gerenciamento de Bluetooth)
+- `notify-send` (avisos opcionais)
 - `gamescope`
 - `mangohud`
 - `gamemode`
@@ -231,13 +235,16 @@ Esses comandos são exemplos da interface disponibilizada pelo projeto e podem m
 │   ├── GlassPanel.qml
 │   ├── SideGlassPanel.qml
 │   ├── BottomGlassPanel.qml
-│   ├── Launcher.qml
-│   ├── GamingSettingsModal.qml
-│   ├── WallpaperManagerModal.qml
+│   ├── ControlCenter.qml
+│   ├── TopBar.qml
 │   ├── NotificationCenter.qml
 │   ├── LockScreen.qml
 │   ├── Greeter.qml
+│   ├── ChatPanel.qml
 │   └── views/
+│       ├── LauncherBarView.qml
+│       ├── GamingSettingsBarView.qml
+│       └── WallpaperBarView.qml
 ├── modules/
 │   ├── Audio.qml
 │   ├── Network.qml
@@ -249,9 +256,12 @@ Esses comandos são exemplos da interface disponibilizada pelo projeto e podem m
 │   └── System.qml
 ├── scripts/
 ├── examples/
-├── design.md
+├── docs/
+│   ├── design.md
+│   ├── system_optimizations.md
+│   ├── gaming_guide.md
+│   └── specs/
 ├── agents.md
-├── gaming_guide.md
 ├── CHANGELOG.md
 ├── LICENSE
 └── README.md

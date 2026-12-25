@@ -23,6 +23,40 @@ Item {
         id: execProc
     }
 
+    Process {
+        id: focusLookupProc
+        property string pendingTarget: ""
+        property string pendingDisplayName: ""
+        property var pendingApp: null
+        property string buffer: ""
+        command: ["hyprctl", "clients", "-j"]
+        stdout: SplitParser { onRead: data => focusLookupProc.buffer += data }
+        onExited: (code, status) => {
+            let windowAddress = ""
+            if (code === 0) {
+                try {
+                    const clients = JSON.parse(buffer)
+                    const match = clients.find(client => {
+                        const klass = (client.class || "").toLowerCase()
+                        const title = (client.title || "").toLowerCase()
+                        return (pendingTarget && (klass.includes(pendingTarget) || title.includes(pendingTarget))) ||
+                               (pendingDisplayName && title.includes(pendingDisplayName))
+                    })
+                    if (match) windowAddress = match.address || ""
+                } catch (e) {}
+            }
+            if (windowAddress) {
+                execProc.exec(["hyprctl", "dispatch", "focuswindow", "address:" + windowAddress])
+            } else if (pendingApp) {
+                try { pendingApp.execute() } catch (e) {}
+            }
+            buffer = ""
+            pendingTarget = ""
+            pendingDisplayName = ""
+            pendingApp = null
+        }
+    }
+
     readonly property var notifMod: notifications
     readonly property var notifList: (notifMod && notifMod.list) ? notifMod.list : []
     readonly property int notifCount: (notifMod && notifMod.count !== undefined) ? notifMod.count : 0
@@ -69,9 +103,7 @@ Item {
     function handleDeeplink(notif) {
         if (!notif) return
 
-        let handled = false
-
-        // 1. Invoke default action if provided
+        // Native notification actions are the authoritative deep link.
         if (notif.actions && notif.actions.length > 0) {
             let defaultAction = null
             for (let i = 0; i < notif.actions.length; i++) {
@@ -86,51 +118,40 @@ Item {
             if (defaultAction) {
                 try {
                     defaultAction.invoke()
-                    handled = true
+                    root.closeRequested()
+                    return
                 } catch(e) {
                     console.log("Error invoking notification action:", e)
                 }
             }
         }
 
-        // 2. Extract and open URL (web notifications, browsers, etc.)
+        // Only open explicit URL hints; notification body text is untrusted content.
         let url = extractUrl(notif)
         if (url) {
-            try {
-                Qt.openUrlExternally(url)
-                handled = true
-            } catch(e) {
-                try {
-                    execProc.exec(["xdg-open", url])
-                    handled = true
-                } catch(e2) {}
-            }
+            const opened = Qt.openUrlExternally(url)
+            if (!opened) execProc.exec(["xdg-open", url])
+            root.closeRequested()
+            return
         }
 
-        // 3. Focus active window or launch app via desktop entry / appName
-        if (!handled) {
-            focusOrLaunchApp(notif)
-        }
-
+        focusOrLaunchApp(notif)
         root.closeRequested()
     }
 
     function extractUrl(notif) {
         if (!notif) return null
         if (notif.hints) {
-            if (typeof notif.hints["url"] === "string" && notif.hints["url"].startsWith("http")) {
+            if (typeof notif.hints["url"] === "string" && /^https?:\/\//i.test(notif.hints["url"])) {
                 return notif.hints["url"]
             }
-            if (typeof notif.hints["x-kde-urls"] === "string" && notif.hints["x-kde-urls"].startsWith("http")) {
+            if (typeof notif.hints["x-kde-urls"] === "string" && /^https?:\/\//i.test(notif.hints["x-kde-urls"])) {
                 return notif.hints["x-kde-urls"]
             }
-            if (Array.isArray(notif.hints["x-kde-urls"]) && notif.hints["x-kde-urls"].length > 0) {
+            if (Array.isArray(notif.hints["x-kde-urls"]) && notif.hints["x-kde-urls"].length > 0 && /^https?:\/\//i.test(notif.hints["x-kde-urls"][0])) {
                 return notif.hints["x-kde-urls"][0]
             }
         }
-        let text = ((notif.summary || "") + " " + (notif.body || ""))
-        let match = text.match(/https?:\/\/[^\s<>"')]+/)
-        if (match) return match[0]
         return null
     }
 
@@ -140,17 +161,19 @@ Item {
         if (!target) return
 
         let cleanName = target.toLowerCase().replace(".desktop", "")
-        execProc.exec(["hyprctl", "dispatch", "focuswindow", "class:(?i).*" + cleanName + ".*"])
-
         if (typeof DesktopEntries !== "undefined" && DesktopEntries && DesktopEntries.applications) {
             let apps = DesktopEntries.applications.values || DesktopEntries.applications
             for (let i = 0; i < apps.length; i++) {
                 let app = apps[i]
                 if (!app) continue
                 let appId = (app.id || "").toLowerCase()
-                let appTitle = (app.name || "").toLowerCase()
-                if (appId.includes(cleanName) || appTitle.includes(cleanName)) {
-                    try { app.execute() } catch(e) {}
+                const appName = (app.name || "").trim().toLowerCase()
+                if (appId.replace(/\.desktop$/, "") === cleanName || appName === cleanName) {
+                    focusLookupProc.pendingTarget = appId.replace(/\.desktop$/, "")
+                    focusLookupProc.pendingDisplayName = appName
+                    focusLookupProc.pendingApp = app
+                    focusLookupProc.buffer = ""
+                    focusLookupProc.running = true
                     break
                 }
             }

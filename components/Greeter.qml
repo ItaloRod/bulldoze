@@ -18,22 +18,23 @@ Item {
     property int selectedSessionIndex: 0
     property bool sessionDropdownOpen: false
     property bool userDropdownOpen: false
+    property string pendingPassword: ""
 
     readonly property var currentUser: (usersList && usersList.length > selectedUserIndex && usersList[selectedUserIndex]) ? usersList[selectedUserIndex] : {
-        "username": userProfile.loginUser || "paulo",
-        "displayName": userProfile.displayName || "Paulo Italo",
+        "username": usersList && usersList.length > 0 ? (userProfile.loginUser || "") : "",
+        "displayName": userProfile.displayName || "Usuário",
         "hostName": userProfile.hostName || "bulldoze",
-        "avatar": userProfile.avatarPath || "/var/lib/AccountsService/icons/paulo"
+        "avatar": userProfile.avatarPath || ""
     }
 
     readonly property var currentSession: (sessionsList && sessionsList.length > selectedSessionIndex && sessionsList[selectedSessionIndex]) ? sessionsList[selectedSessionIndex] : {
-        "name": "Hyprland",
-        "exec": "/usr/bin/start-hyprland",
+        "name": "Nenhuma sessão disponível",
+        "exec": "",
         "icon": ""
     }
 
     readonly property string helperPath: {
-        const localScript = Qt.resolvedUrl("../scripts/greetd-client.py").toString().replace("file://", "")
+        const localScript = decodeURIComponent(Qt.resolvedUrl("../scripts/greetd-client.py").toString().replace("file://", ""))
         return localScript
     }
 
@@ -43,12 +44,18 @@ Item {
 
     function doLogin() {
         if (pwdInput.text.length === 0 || authenticating || loginSuccess) return
+        if (!currentUser.username || !currentSession.exec) {
+            errorMessage = "Nenhum usuário ou sessão disponível"
+            return
+        }
 
         authenticating = true
         errorMessage = ""
         sessionDropdownOpen = false
         userDropdownOpen = false
-        loginProc.exec(["python3", helperPath, "login", "--user", currentUser.username, "--password", pwdInput.text, "--cmd", currentSession.exec])
+        pendingPassword = pwdInput.text
+        pwdInput.clear()
+        loginProc.exec(["python3", helperPath, "login", "--user", currentUser.username, "--password-stdin", "--cmd", currentSession.exec])
     }
 
     anchors.fill: parent
@@ -107,6 +114,19 @@ Item {
 
     Process {
         id: loginProc
+        stdinEnabled: true
+        onExited: (exitCode, exitStatus) => {
+            if (root.authenticating) {
+                root.authenticating = false
+                root.pendingPassword = ""
+                root.errorMessage = "O serviço de autenticação encerrou sem resposta"
+                shakeAnim.start()
+            }
+        }
+        onStarted: {
+            write(root.pendingPassword + "\n")
+            root.pendingPassword = ""
+        }
         stdout: SplitParser {
             onRead: data => {
                 root.authenticating = false

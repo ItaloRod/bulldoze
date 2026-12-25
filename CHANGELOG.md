@@ -4,7 +4,21 @@ Todas as mudanças notáveis no projeto **Bulldoze Desktop Shell** estão docume
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/) e este projeto adere ao [Versionamento Semântico](https://semver.org/).
 
-## [3.5.2] - 2026-09
+## [3.5.2] - 2026-12
+
+### 💬 Chat, Configuração do Sistema e Melhorias de Integração
+- **Painel de chat e shell (`components/ChatPanel.qml`, `shell.qml`)**:
+  - Adicionado painel de chat e integração com a interface principal.
+  - Refinado o fluxo das ilhas e das barras de configuração e bandeja do sistema.
+- **Rede e Bluetooth (`modules/Network.qml`, `modules/Bluetooth.qml`)**:
+  - Melhorada a integração com NetworkManager e BlueZ, incluindo leitura de estado e ações de conexão.
+- **Jogos e configuração (`modules/Gaming.qml`, `scripts/bulldoze-game-run`, `scripts/write-config.py`)**:
+  - Aprimorado o wrapper de jogos e adicionada ferramenta para gravar configurações.
+  - Atualizados os guias de jogos e otimizações do sistema.
+- **Greeter e notificações (`components/Greeter.qml`, `scripts/greetd-client.py`, `components/NotificationCenter.qml`)**:
+  - Atualizados o fluxo de autenticação do greetd, a instalação do greeter e a apresentação de notificações.
+- **Documentação e perfil (`README.md`, `docs/`, `modules/UserProfile.qml`)**:
+  - Atualizada a documentação da estrutura atual do projeto, dos componentes e das opções de configuração.
 
 ### 🔔 Central de Notificações Estilo macOS & Expansão do Launcher Flutuante na Dynamic Island
 - **Central de Notificações com Estilo macOS e Deeplink Completo (`components/NotificationCenter.qml`, `modules/Notifications.qml`, `docs/specs/notification_center.md`)**:

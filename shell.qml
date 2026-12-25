@@ -19,6 +19,7 @@ ShellRoot {
     property bool isLauncherOpen: false
     property bool isSpotlightOpen: false
     property bool isNotifOpen: false
+    property bool isChatOpen: false
     property bool isConfirmOpen: false
     property string confirmTitle: ""
     property string confirmDesc: ""
@@ -217,6 +218,7 @@ ShellRoot {
         shell.closeWorkspaceBar()
         shell.closeSpotlight()
         shell.closeNotification()
+        shell.closeChat()
         shell.isAudioBarOpen = false
         shell.audioBarTimer.stop()
         shell.activeLauncherTab = tab || "home"
@@ -245,12 +247,25 @@ ShellRoot {
         shell.closeLauncher()
     }
 
+    function toggleChat() {
+        if (shell.isChatOpen) {
+            shell.isChatOpen = false
+        } else {
+            shell.closeLauncher()
+            shell.closeSpotlight()
+            shell.closeNotification()
+            shell.isChatOpen = true
+        }
+    }
+    function closeChat() { shell.isChatOpen = false }
+
     function toggleSpotlight() {
         if (shell.isSpotlightOpen) {
             shell.closeSpotlight()
         } else {
             shell.closeLauncher()
             shell.closeNotification()
+            shell.closeChat()
             shell.isSpotlightOpen = true
         }
     }
@@ -258,6 +273,7 @@ ShellRoot {
     function openSpotlight() {
         shell.closeLauncher()
         shell.closeNotification()
+        shell.closeChat()
         shell.isSpotlightOpen = true
     }
 
@@ -270,12 +286,14 @@ ShellRoot {
             shell.closeNotification()
         } else {
             shell.closeSpotlight()
+            shell.closeChat()
             shell.isNotifOpen = true
         }
     }
 
     function openNotifications() {
         shell.closeSpotlight()
+        shell.closeChat()
         shell.isNotifOpen = true
     }
 
@@ -297,6 +315,7 @@ ShellRoot {
         shell.closeLauncher()
         shell.closeSpotlight()
         shell.closeNotification()
+        shell.closeChat()
         globalLockScreen.lock()
     }
 
@@ -304,6 +323,7 @@ ShellRoot {
         shell.closeLauncher()
         shell.closeSpotlight()
         shell.closeNotification()
+        shell.closeChat()
         shell.confirmTitle = title || "Confirmação"
         shell.confirmDesc = desc || "Deseja realmente prosseguir?"
         shell.confirmAction = action || ""
@@ -332,6 +352,7 @@ ShellRoot {
         function toggleSpotlight() { shell.toggleSpotlight() }
         function openSpotlight() { shell.openSpotlight() }
         function closeSpotlight() { shell.closeSpotlight() }
+        function toggleChat() { shell.toggleChat() }
         function toggleWorkspaces() { if (shell.isWorkspaceOpen) shell.closeWorkspaceBar(); else shell.showWorkspaceBar(2000) }
         function showWorkspaces() { shell.showWorkspaceBar(2000) }
         function toggleAudio() { shell.toggleAudioBar() }
@@ -423,11 +444,11 @@ ShellRoot {
                 screen: modelData
 
                 WlrLayershell.namespace: "bulldoze-bar"
-                WlrLayershell.layer: (shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen) ? WlrLayer.Overlay : WlrLayer.Top
-                WlrLayershell.keyboardFocus: (shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                WlrLayershell.layer: (shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isChatOpen) ? WlrLayer.Overlay : WlrLayer.Top
+                WlrLayershell.keyboardFocus: (shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen || shell.isChatOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
                 exclusiveZone: -1
-                focusable: shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen
-                visible: (!shell.isFullscreenActive || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isConfirmOpen || shell.isNotifOpen) && mainContainer.opacity > 0.001
+                focusable: shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen || shell.isChatOpen
+                visible: (!shell.isFullscreenActive || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isConfirmOpen || shell.isNotifOpen || shell.isChatOpen) && mainContainer.opacity > 0.001
                 color: "transparent"
 
                 anchors {
@@ -439,6 +460,7 @@ ShellRoot {
 
                 mask: Region {
                     item: shell.isConfirmOpen ? confirmDialog :
+                          shell.isChatOpen ? chatDismissOverlay :
                           shell.isLauncherOpen ? launcherDismissOverlay :
                           shell.isSpotlightOpen ? spotlightModal :
                           shell.isNotifOpen ? notifCenter : null
@@ -462,7 +484,7 @@ ShellRoot {
                     }
 
                     Region {
-                        item: (shell.isWorkspaceOpen || root.animLauncherHeight > 0)
+                        item: (shell.isWorkspaceOpen || shell.isChatOpen || root.animLauncherHeight > 0)
                             ? bottomLauncherContainer
                             : workspaceBottomTrigger
                     }
@@ -470,10 +492,12 @@ ShellRoot {
 
                 HyprlandFocusGrab {
                     windows: [root]
-                    active: shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen
+                    active: shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen || shell.isChatOpen
                     onCleared: {
                         if (shell.isConfirmOpen) {
                             shell.cancelConfirm()
+                        } else if (shell.isChatOpen) {
+                            shell.closeChat()
                         } else if (shell.isSpotlightOpen) {
                             shell.closeSpotlight()
                         } else if (shell.isLauncherOpen) {
@@ -583,24 +607,27 @@ ShellRoot {
                     return Math.max(1, count)
                 }
                 readonly property int workspacePillsWidth: 22 + (12 * (workspaceCount - 1))
-                property int workspaceTargetWidth: Math.max(80, workspacePillsWidth + (theme.contentInset * 2) + (root.concaveWidth * 2))
-                property int launcherTargetHeight: shell.isWorkspaceOpen ? 32 : 0
-                property int launcherTargetWidth: root.workspaceTargetWidth
+                property int chatTargetWidth: 640
+                property int chatTargetHeight: 480
+                property int workspaceTargetWidth: Math.max(116, workspacePillsWidth + (theme.contentInset * 2) + 36)
+                property int launcherTargetHeight: shell.isChatOpen ? root.chatTargetHeight : (shell.isWorkspaceOpen ? 32 : 0)
+                property int launcherTargetWidth: shell.isChatOpen ? root.chatTargetWidth : root.workspaceTargetWidth
                 property real animLauncherHeight: launcherTargetHeight
                 property real animLauncherWidth: launcherTargetWidth
 
                 Behavior on animLauncherHeight {
                     NumberAnimation {
-                        duration: shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit
-                        easing.type: shell.isWorkspaceOpen ? Easing.OutBack : Easing.InQuad
-                        easing.overshoot: 1.15
+                        duration: shell.isChatOpen ? 320 : (shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit)
+                        easing.type: (shell.isChatOpen || shell.isWorkspaceOpen) ? Easing.OutBack : Easing.InQuad
+                        easing.overshoot: shell.isChatOpen ? 1.05 : 1.15
                     }
                 }
 
                 Behavior on animLauncherWidth {
                     NumberAnimation {
-                        duration: shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit
-                        easing.type: shell.isWorkspaceOpen ? Easing.OutBack : Easing.InQuad
+                        duration: shell.isChatOpen ? 320 : (shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit)
+                        easing.type: (shell.isChatOpen || shell.isWorkspaceOpen) ? Easing.OutBack : Easing.InQuad
+                        easing.overshoot: shell.isChatOpen ? 1.05 : 1.15
                     }
                 }
 
@@ -611,7 +638,7 @@ ShellRoot {
                 Item {
                     id: mainContainer
                     anchors.fill: parent
-                    opacity: (shell.isFullscreenActive && !shell.isLauncherOpen && !shell.isSpotlightOpen && !shell.isConfirmOpen && !shell.isNotifOpen) ? 0.0 : 1.0
+                    opacity: (shell.isFullscreenActive && !shell.isLauncherOpen && !shell.isSpotlightOpen && !shell.isConfirmOpen && !shell.isNotifOpen && !shell.isChatOpen) ? 0.0 : 1.0
 
                     Behavior on opacity {
                         NumberAnimation {
@@ -627,6 +654,15 @@ ShellRoot {
                         open: shell.isSpotlightOpen
                         onCloseRequested: shell.closeSpotlight()
                         z: 160
+                    }
+
+                    // Transparent Dismiss Overlay when Floating Chat is expanded
+                    MouseArea {
+                        id: chatDismissOverlay
+                        anchors.fill: parent
+                        visible: shell.isChatOpen
+                        z: 175
+                        onClicked: shell.closeChat()
                     }
 
                     // Transparent Dismiss Overlay when Floating Launcher is expanded
@@ -826,7 +862,7 @@ ShellRoot {
                         }
                     }
 
-                    // Interactive Bottom Workspace Container
+                    // Interactive Bottom Workspace & Chat Container (Dynamic Island Morphing)
                     Item {
                         id: bottomLauncherContainer
                         x: root.launcherLeft
@@ -834,22 +870,27 @@ ShellRoot {
                         width: root.animLauncherWidth
                         height: root.animLauncherHeight
                         clip: false
-                        visible: shell.isWorkspaceOpen || root.animLauncherHeight > 0
-                        z: 70
+                        visible: shell.isWorkspaceOpen || shell.isChatOpen || root.animLauncherHeight > 0
+                        z: shell.isChatOpen ? 180 : 70
 
                         LiquidGlass {
                             anchors.fill: parent
-                            radius: (root.animLauncherHeight <= 48) ? (root.animLauncherHeight / 2) : theme.radiusIsland
+                            radius: shell.isChatOpen ? theme.radiusIsland : ((root.animLauncherHeight <= 48) ? (root.animLauncherHeight / 2) : theme.radiusIsland)
                             fillColor: theme.glassFillDark
                             shadowEnabled: true
+
+                            Behavior on radius {
+                                NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+                            }
                         }
 
-                        // Minimalist Bottom Workspace View
+                        // Minimalist Bottom Workspace View (visível quando Chat FECHADO)
                         Item {
                             id: bottomWorkspaceView
                             anchors.fill: parent
-                            visible: shell.isWorkspaceOpen || root.animLauncherHeight > 0
-                            opacity: shell.isWorkspaceOpen ? 1.0 : 0.0
+                            clip: true
+                            visible: opacity > 0.001
+                            opacity: (!shell.isChatOpen && (shell.isWorkspaceOpen || root.animLauncherHeight > 0)) ? 1.0 : 0.0
 
                             Behavior on opacity {
                                 NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
@@ -857,6 +898,7 @@ ShellRoot {
 
                             HoverHandler {
                                 id: bottomWorkspaceHover
+                                enabled: !shell.isChatOpen
                                 onHoveredChanged: {
                                     if (hovered) {
                                         shell.workspaceBarTimer.stop()
@@ -868,15 +910,73 @@ ShellRoot {
                                 }
                             }
 
-                            WorkspacePills {
-                                id: bottomWorkspacePills
+                            Row {
                                 anchors.centerIn: parent
-                                activateWorkspace: workspaceId => {
-                                    shell.activateWorkspace(workspaceId)
-                                    if (!bottomWorkspaceHover.hovered) {
-                                        shell.closeWorkspaceBar()
+                                spacing: theme.spacingSm
+
+                                WorkspacePills {
+                                    id: bottomWorkspacePills
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    activateWorkspace: workspaceId => {
+                                        shell.activateWorkspace(workspaceId)
+                                        if (!bottomWorkspaceHover.hovered) {
+                                            shell.closeWorkspaceBar()
+                                        }
                                     }
                                 }
+
+                                Rectangle {
+                                    width: 1
+                                    height: 12
+                                    color: theme.glassBorderSubtle
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Rectangle {
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: aiBtnMouse.containsMouse ? theme.hoverFill : "transparent"
+                                    scale: aiBtnMouse.pressed ? 0.90 : (aiBtnMouse.containsMouse ? 1.15 : 1.0)
+
+                                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack } }
+                                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰚩"
+                                        font.pixelSize: 12
+                                        color: aiBtnMouse.containsMouse ? theme.textStrong : theme.textMuted
+                                    }
+
+                                    MouseArea {
+                                        id: aiBtnMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: shell.toggleChat()
+                                    }
+                                }
+                            }
+                        }
+
+                        // Expanded Bulldoze AI Chat Panel (visível quando Chat ABERTO)
+                        ChatPanel {
+                            id: chatPanel
+                            anchors.fill: parent
+                            clip: true
+                            theme: theme
+                            open: shell.isChatOpen
+                            active: modelData === Quickshell.screens[0]
+                            activateWorkspace: workspaceId => shell.activateWorkspace(workspaceId)
+                            onCloseRequested: shell.closeChat()
+                            showBackground: false
+                            visible: opacity > 0.001
+                            opacity: shell.isChatOpen ? 1.0 : 0.0
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
                             }
                         }
                     }
@@ -888,11 +988,11 @@ ShellRoot {
                         y: root.height - theme.islandMargin - 28
                         width: Math.max(240, root.workspaceTargetWidth)
                         height: 28 + theme.islandMargin
-                        visible: !shell.isWorkspaceOpen && !shell.isLauncherOpen && !shell.isConfirmOpen
+                        visible: !shell.isWorkspaceOpen && !shell.isLauncherOpen && !shell.isConfirmOpen && !shell.isChatOpen
 
                         HoverHandler {
                             onHoveredChanged: {
-                                if (hovered && !shell.isLauncherOpen) {
+                                if (hovered && !shell.isLauncherOpen && !shell.isChatOpen) {
                                     shell.showWorkspaceBar(0)
                                 }
                             }

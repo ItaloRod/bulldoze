@@ -72,7 +72,7 @@ Item {
 
     Process {
         id: cropReadProc
-        command: ["sh", "-c", "cat " + root.cropConfigPath + " 2>/dev/null || echo '{\"crop\":0.0}'"]
+        command: ["sh", "-c", "cat \"$1\" 2>/dev/null || echo '{\"crop\":0.0}'", "_", root.cropConfigPath]
         stdout: SplitParser {
             onRead: data => {
                 try {
@@ -87,6 +87,12 @@ Item {
 
     Process {
         id: cropWriteProc
+        stdinEnabled: true
+        property string pendingPayload: ""
+        onStarted: {
+            write(pendingPayload)
+            pendingPayload = ""
+        }
     }
 
     function loadCropConfig() {
@@ -95,7 +101,8 @@ Item {
 
     function saveCropConfig() {
         const jsonStr = JSON.stringify({ crop: root.bannerCropOffset })
-        cropWriteProc.exec(["sh", "-c", "mkdir -p ~/.config/bulldoze && echo '" + jsonStr + "' > " + root.cropConfigPath])
+        cropWriteProc.pendingPayload = jsonStr + "\n"
+        cropWriteProc.exec(["python3", decodeURIComponent(Qt.resolvedUrl("../../scripts/write-config.py").toString().replace("file://", "")), root.cropConfigPath])
     }
 
     Component.onCompleted: root.loadCropConfig()
