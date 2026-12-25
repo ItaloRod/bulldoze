@@ -38,12 +38,13 @@ QtObject {
     }
 
     function savePrivacy() {
-        privacyWriteProc.exec(["bash", "-c", "mkdir -p ~/.config/bulldoze && echo '{\"privacy\": " + (privacyMode ? "true" : "false") + "}' > '" + configPath + "'"])
+        privacyWriteProc.pendingPayload = JSON.stringify({privacy: privacyMode}) + "\n"
+        privacyWriteProc.exec(["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/write-config.py").toString().replace("file://", "")), configPath])
     }
 
     property var privacyReadProc: Process {
         id: privacyReadProc
-        command: ["sh", "-c", "cat '" + root.configPath + "' 2>/dev/null | tr '\\n' ' '"]
+        command: ["sh", "-c", "cat \"$1\" 2>/dev/null | tr '\\n' ' '", "_", root.configPath]
         stdout: SplitParser {
             onRead: data => {
                 try {
@@ -56,6 +57,12 @@ QtObject {
 
     property var privacyWriteProc: Process {
         id: privacyWriteProc
+        stdinEnabled: true
+        property string pendingPayload: ""
+        onStarted: {
+            write(pendingPayload)
+            pendingPayload = ""
+        }
     }
 
     function refresh() {
@@ -75,7 +82,7 @@ QtObject {
 
     property var proc: Process {
         id: syncProc
-        command: ["python3", "/home/paulo/.config/quickshell/bulldoze/scripts/sync-profile.py"]
+        command: ["python3", decodeURIComponent(Qt.resolvedUrl("../scripts/sync-profile.py").toString().replace("file://", ""))]
         stdout: SplitParser {
             onRead: data => {
                 try {

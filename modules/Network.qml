@@ -12,6 +12,7 @@ QtObject {
     property int currentSignal: 0
     property string currentSecurity: ""
     property string currentIp: ""
+    property string activeDevice: ""
     property var availableNetworks: []
     property bool isScanning: false
     property bool isConnecting: false
@@ -37,8 +38,8 @@ QtObject {
         if (root.isScanning) return
         root.isScanning = true
         scanProc.buffer = ""
-        scanProc.command = force ? ["nmcli", "-t", "-f", "IN-USE,BSSID,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"]
-                                 : ["nmcli", "-t", "-f", "IN-USE,BSSID,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"]
+        scanProc.command = force ? ["nmcli", "-t", "-e", "yes", "-f", "IN-USE,BSSID,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"]
+                                 : ["nmcli", "-t", "-e", "yes", "-f", "IN-USE,BSSID,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"]
         scanProc.running = true
     }
 
@@ -47,21 +48,39 @@ QtObject {
         root.isConnecting = true
         root.lastError = ""
         
-        let args = ["nmcli", "dev", "wifi", "connect", targetSsid]
+        let args = ["nmcli"]
         if (password && password.trim() !== "") {
-            args.push("password", password.trim())
+            args.push("--ask")
         }
+        args.push("dev", "wifi", "connect", targetSsid)
         
         connectProc.targetSsid = targetSsid
         connectProc.command = args
         connectProc.buffer = ""
-        connectProc.running = true
+        connectProc.pendingPassword = (password || "").trim()
+        connectProc.exec(args)
     }
 
     function disconnectCurrent() {
-        if (!root.ssid) return
-        disconnProc.command = ["nmcli", "con", "down", "id", root.ssid]
+        if (!root.activeDevice) return
+        disconnProc.command = ["nmcli", "device", "disconnect", root.activeDevice]
         disconnProc.running = true
+    }
+
+    function parseNmcliFields(line) {
+        const fields = []
+        let field = ""
+        let escaped = false
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i]
+            if (escaped) { field += ch; escaped = false }
+            else if (ch === "\\") escaped = true
+            else if (ch === ":") { fields.push(field); field = "" }
+            else field += ch
+        }
+        if (escaped) field += "\\"
+        fields.push(field)
+        return fields
     }
 
     function forgetNetwork(targetSsid) {
@@ -83,21 +102,22 @@ QtObject {
     // Active Wi-Fi connection parser
     property var activeProc: Process {
         id: wifiActiveProc
-        command: ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active"]
+        command: ["nmcli", "-t", "-e", "yes", "-f", "NAME,TYPE", "connection", "show", "--active"]
         stdout: SplitParser {
             onRead: data => {
                 const lines = data.split("\n")
                 let foundSsid = ""
                 for (let line of lines) {
-                    if (line.includes(":802-11-wireless") || line.includes(":wifi")) {
-                        foundSsid = line.split(":")[0].trim()
+                    const fields = root.parseNmcliFields(line)
+                    if (fields.length >= 2 && (fields[1] === "802-11-wireless" || fields[1] === "wifi")) {
+                        foundSsid = fields[0].trim()
                         break
                     }
                 }
                 root.ssid = foundSsid
-                if (foundSsid !== "") {
-                    ipProc.running = true
-                } else {
+                if (!deviceProc.running) deviceProc.running = true
+                if (foundSsid === "") {
+                    root.activeDevice = ""
                     root.currentIp = ""
                     root.currentSignal = 0
                 }
@@ -108,7 +128,7 @@ QtObject {
     // IP address fetcher
     property var ipProcess: Process {
         id: ipProc
-        command: ["ip", "-4", "addr", "show", "up"]
+        command: ["ip", "-4", "-o", "addr", "show", "dev", root.activeDevice]
         property string buffer: ""
         stdout: SplitParser {
             onRead: data => {
@@ -121,12 +141,11 @@ QtObject {
                 ipProc.buffer = ""
                 for (let line of lines) {
                     const l = line.trim()
-                    if (l.startsWith("inet ") && !l.startsWith("inet 127.")) {
-                        const parts = l.split(" ")
-                        if (parts.length >= 2) {
-                            root.currentIp = parts[1].split("/")[0]
-                            break
-                        }
+                    const parts = l.split(/\s+/)
+                    const inetIndex = parts.indexOf("inet")
+                    if (inetIndex >= 0 && parts[inetIndex + 1] && !parts[inetIndex + 1].startsWith("127.")) {
+                        root.currentIp = parts[inetIndex + 1].split("/")[0]
+                        break
                     }
                 }
             }
@@ -155,14 +174,13 @@ QtObject {
 
             for (let line of lines) {
                 if (!line.trim()) continue
-                const safe = line.replace(/\\:/g, "__COLON__")
-                const parts = safe.split(":")
+                const parts = root.parseNmcliFields(line)
                 if (parts.length >= 5) {
                     const inUse = parts[0].trim() === "*"
-                    const bssid = parts[1].replace(/__COLON__/g, ":").trim()
-                    const ssidName = parts[2].replace(/__COLON__/g, ":").trim()
+                    const bssid = parts[1].trim()
+                    const ssidName = parts[2].trim()
                     const signal = parseInt(parts[3]) || 0
-                    const security = parts.slice(4).join(":").replace(/__COLON__/g, ":").trim()
+                    const security = parts.slice(4).join(":").trim()
 
                     if (!ssidName) continue // skip unnamed/hidden SSID
 
@@ -192,9 +210,38 @@ QtObject {
         }
     }
 
+    property var deviceProcess: Process {
+        id: deviceProc
+        command: ["nmcli", "-t", "-e", "yes", "-f", "DEVICE,TYPE,STATE", "device", "status"]
+        stdout: SplitParser {
+            onRead: data => {
+                let selected = ""
+                for (const line of data.split("\n")) {
+                    const fields = root.parseNmcliFields(line)
+                    if (fields.length >= 3 && (fields[1] === "wifi" || fields[1] === "802-11-wireless") && fields[2] === "connected") {
+                        selected = fields[0]
+                        break
+                    }
+                }
+                root.activeDevice = selected
+                if (selected) {
+                    ipProc.buffer = ""
+                    ipProc.command = ["ip", "-4", "-o", "addr", "show", "dev", selected]
+                    ipProc.running = true
+                }
+            }
+        }
+    }
+
     // Connect Process
     property var connectProcess: Process {
         id: connectProc
+        stdinEnabled: true
+        property string pendingPassword: ""
+        onStarted: {
+            if (pendingPassword) write(pendingPassword + "\n")
+            pendingPassword = ""
+        }
         property string targetSsid: ""
         property string buffer: ""
         stdout: SplitParser {

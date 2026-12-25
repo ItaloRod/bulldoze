@@ -34,14 +34,19 @@ sudo cp -r "$SRC_DIR/icons/"* "$TARGET_DIR/icons/" 2>/dev/null || true
 # 3. Configura sincronização dinâmica de wallpaper pelo Bulldoze
 echo "==> Configurando sincronização dinâmica do wallpaper..."
 CURRENT_USER="${SUDO_USER:-$USER}"
+CURRENT_HOME="$(getent passwd "$CURRENT_USER" | cut -d: -f6)"
+if [ -z "$CURRENT_HOME" ] || [ ! -d "$CURRENT_HOME" ]; then
+    echo "Não foi possível localizar o diretório pessoal de $CURRENT_USER." >&2
+    exit 1
+fi
 
 # Como /boot normalmente é uma partição VFAT (FAT32/ESP), chown/chmod não são suportados.
 # Configuramos um helper /usr/local/bin/bulldoze-sync-grub-bg com permissão sudo sem senha:
 SYNC_HELPER="/usr/local/bin/bulldoze-sync-grub-bg"
 sudo tee "$SYNC_HELPER" > /dev/null << EOF
 #!/bin/bash
-CACHE_BG="/home/${CURRENT_USER}/.cache/bulldoze/grub_background.png"
-THEME_DIR="/home/${CURRENT_USER}/.config/quickshell/bulldoze/grub"
+CACHE_BG="${CURRENT_HOME}/.cache/bulldoze/grub_background.png"
+THEME_DIR="${CURRENT_HOME}/.config/quickshell/bulldoze/grub"
 TARGET_DIR="${TARGET_DIR}"
 
 if [ -f "\$CACHE_BG" ]; then

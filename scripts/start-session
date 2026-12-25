@@ -5,9 +5,11 @@
 # =========================================================
 
 # 1. Captura o wallpaper limpo (sem hover) para Greeter/LockScreen e inicia o Wallpaper Engine
-/home/paulo/.config/bulldoze/scripts/capture-greeter-wallpaper &
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$SCRIPT_DIR/capture-greeter-wallpaper" &
 
 # 5. Interface e serviços
+export BULLDOZE_WHISPER_MODEL="${BULLDOZE_WHISPER_MODEL:-$HOME/.local/share/bulldoze-ai/models/ggml-base.bin}"
 export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:/var/lib/flatpak/exports/share:$HOME/.local/share/flatpak/exports/share:$HOME/.local/share"
 quickshell -c bulldoze &
 hypridle &

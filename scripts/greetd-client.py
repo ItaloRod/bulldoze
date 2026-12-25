@@ -10,6 +10,8 @@ import json
 import socket
 import subprocess
 import argparse
+import shlex
+import shutil
 
 def get_temp_dir():
     return os.getenv("TMPDIR") or os.getenv("TEMP") or "/tmp"
@@ -86,34 +88,44 @@ def list_system_users():
     except Exception as e:
         log_debug(f"Error listing users: {e}")
 
-    if not users:
-        user = os.getenv("USER") or "paulo"
-        users.append({
-            "username": user,
-            "displayName": user.capitalize(),
-            "hostName": hostname,
-            "avatar": "",
-            "home": f"/home/{user}"
-        })
-
     return users
 
 def parse_desktop_entry(path):
     """Parses .desktop file to extract session Name and Exec."""
     try:
+        values = {}
+        in_entry = False
         with open(path, "r", encoding="utf-8") as f:
-            lines = f.read().splitlines()
+            for raw_line in f:
+                line = raw_line.strip()
+                if line.startswith("[") and line.endswith("]"):
+                    in_entry = line == "[Desktop Entry]"
+                elif in_entry and "=" in line and not line.startswith("#"):
+                    key, value = line.split("=", 1)
+                    values.setdefault(key, value)
         session = {"file": path}
-        for line in lines:
-            line = line.strip()
-            if line.startswith("Name=") and "name" not in session:
-                session["name"] = line[5:]
-            elif line.startswith("Exec=") and "exec" not in session:
-                session["exec"] = line[5:]
-            elif line.startswith("TryExec=") and "try_exec" not in session:
-                session["try_exec"] = line[8:]
+        if values.get("Name"):
+            session["name"] = values["Name"]
+        if values.get("Exec"):
+            session["exec"] = values["Exec"]
+        if values.get("TryExec"):
+            session["try_exec"] = values["TryExec"]
+        if values.get("Hidden", "false").lower() == "true" or values.get("NoDisplay", "false").lower() == "true":
+            return None
         
         if "name" in session and "exec" in session:
+            try:
+                try_exec = shlex.split(session.get("try_exec", ""))
+                if try_exec and not (os.path.isabs(try_exec[0]) and os.access(try_exec[0], os.X_OK)) and not shutil.which(try_exec[0]):
+                    return None
+                exec_args = shlex.split(session["exec"])
+                if not exec_args:
+                    return None
+                executable = exec_args[0]
+                if not ((os.path.isabs(executable) and os.access(executable, os.X_OK)) or shutil.which(executable)):
+                    return None
+            except ValueError:
+                return None
             raw_name = session["name"]
             # Clean up display name
             if raw_name == "Hyprland (uwsm-managed)":
@@ -175,14 +187,6 @@ def list_desktop_sessions():
 
     sessions.sort(key=session_sort_key)
 
-    if not sessions:
-        sessions.append({
-            "name": "Hyprland",
-            "exec": "Hyprland",
-            "icon": "",
-            "file": "/usr/share/wayland-sessions/hyprland.desktop"
-        })
-
     return sessions
 
 def greetd_ipc_send(client, payload):
@@ -191,66 +195,82 @@ def greetd_ipc_send(client, payload):
     length = len(msg).to_bytes(4, "little")
     client.sendall(length + msg)
 
-    raw_len = client.recv(4)
-    if len(raw_len) < 4:
-        return {"type": "error", "description": "Socket connection closed unexpectedly"}
+    def recv_exact(size):
+        chunks = bytearray()
+        while len(chunks) < size:
+            chunk = client.recv(size - len(chunks))
+            if not chunk:
+                raise ConnectionError("Socket connection closed unexpectedly")
+            chunks.extend(chunk)
+        return bytes(chunks)
+
+    raw_len = recv_exact(4)
     resp_len = int.from_bytes(raw_len, "little")
-    resp_bytes = b""
-    while len(resp_bytes) < resp_len:
-        chunk = client.recv(min(4096, resp_len - len(resp_bytes)))
-        if not chunk:
-            break
-        resp_bytes += chunk
-    
-    return json.loads(resp_bytes.decode("utf-8"))
+    if resp_len > 1024 * 1024:
+        raise ValueError("Resposta greetd excede o limite permitido")
+    return json.loads(recv_exact(resp_len).decode("utf-8"))
 
 def authenticate_and_launch(username, password, cmd):
     """Performs full handshake with greetd socket."""
     sock_path = os.getenv("GREETD_SOCK")
     if not sock_path or not os.path.exists(sock_path):
-        log_debug("GREETD_SOCK not available (running in test mode)")
-        import time
-        time.sleep(0.5)
-        if password == "test" or password == "1234" or password == "demo":
-            return {"success": True, "message": "Autenticado (Modo de Teste)"}
-        return {"success": False, "error": "Senha incorreta (Modo de Teste: tente 'test')"}
+        return {"success": False, "error": "Serviço de autenticação indisponível"}
 
     try:
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        client.settimeout(15)
         client.connect(sock_path)
+        resp = greetd_ipc_send(client, {"type": "create_session", "username": username})
+        if resp.get("type") == "error":
+            return {"success": False, "error": resp.get("description", "Não foi possível iniciar a autenticação")}
+        if resp.get("type") != "auth_message":
+            return {"success": False, "error": "Resposta inesperada do serviço de autenticação"}
+
+        prompts = 0
+        while resp.get("type") == "auth_message":
+            prompts += 1
+            if prompts > 8:
+                return {"success": False, "error": "O serviço de autenticação excedeu o limite de solicitações"}
+            message_type = resp.get("auth_message_type", "secret")
+            if message_type == "error":
+                return {"success": False, "error": "O serviço de autenticação recusou a solicitação"}
+            if message_type not in ("secret", "info"):
+                return {"success": False, "error": "Tipo de solicitação de autenticação não suportado"}
+            response = password if message_type == "secret" else ""
+            resp = greetd_ipc_send(client, {"type": "post_auth_message_response", "response": response})
+            if resp.get("type") == "error":
+                return {"success": False, "error": "Autenticação recusada"}
+        if resp.get("type") != "success":
+            return {"success": False, "error": resp.get("description", "Falha na autenticação")}
 
         try:
-            greetd_ipc_send(client, {"type": "cancel_session"})
-        except Exception:
-            pass
-
-        resp = greetd_ipc_send(client, {"type": "create_session", "username": username})
-        log_debug(f"create_session resp: {resp}")
-
-        resp = greetd_ipc_send(client, {"type": "post_auth_message_response", "response": password})
-        log_debug(f"post_auth_message_response resp: {resp}")
-
-        if resp.get("type") == "error" or resp.get("error_type") == "auth_error":
-            return {"success": False, "error": "Senha incorreta"}
-
-        cmd_args = cmd.split()
+            cmd_args = shlex.split(cmd)
+        except ValueError:
+            return {"success": False, "error": "Comando da sessão inválido"}
+        # Desktop Entry field codes are not shell arguments for greetd.
+        cmd_args = [part for part in cmd_args if not (part.startswith("%") and len(part) == 2)]
+        if not cmd_args:
+            return {"success": False, "error": "Comando da sessão vazio"}
         resp = greetd_ipc_send(client, {"type": "start_session", "cmd": cmd_args, "env": []})
-        log_debug(f"start_session resp: {resp}")
-
         if resp.get("type") == "success":
             return {"success": True}
         else:
             return {"success": False, "error": resp.get("description", "Falha ao iniciar a sessão")}
 
     except Exception as e:
-        log_debug(f"IPC exception: {e}")
-        return {"success": False, "error": str(e)}
+        log_debug(f"IPC exception: {type(e).__name__}: {e}")
+        return {"success": False, "error": "Falha ao comunicar com o serviço de autenticação"}
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
 
 def main():
     parser = argparse.ArgumentParser(description="Bulldoze Greetd Helper")
     parser.add_argument("action", choices=["users", "sessions", "login"], help="Action to perform")
     parser.add_argument("--user", help="Username for login")
-    parser.add_argument("--password", help="Password for login")
+    parser.add_argument("--password-stdin", action="store_true", help="Read password from stdin")
     parser.add_argument("--cmd", help="Command / Session executable to start")
 
     args = parser.parse_args()
@@ -263,7 +283,11 @@ def main():
         if not args.user or not args.cmd:
             print(json.dumps({"success": False, "error": "Parâmetros de login incompletos"}))
             sys.exit(1)
-        res = authenticate_and_launch(args.user, args.password or "", args.cmd)
+        if not args.password_stdin:
+            print(json.dumps({"success": False, "error": "Senha deve ser enviada por stdin"}))
+            sys.exit(1)
+        password = sys.stdin.readline().rstrip("\r\n")
+        res = authenticate_and_launch(args.user, password, args.cmd)
         print(json.dumps(res))
 
 if __name__ == "__main__":

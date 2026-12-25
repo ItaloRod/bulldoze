@@ -10,9 +10,33 @@ USE_GAMEMODE=false
 USE_BULLDOPTIMIZER=false
 USE_GAMESCOPE=false
 USE_MANGOHUD=false
-GAMESCOPE_ARGS="-W 2560 -H 1440 -r 240 --fullscreen"
+GAMESCOPE_ARGS=(-W 2560 -H 1440 -r 240 --fullscreen)
 MANGOHUD_CONF_ITEMS=()
+GS_W=2560
+GS_H=1440
+GS_R=240
+GS_RENDER_W=""
+GS_RENDER_H=""
+GS_SCALER_FILTER=fsr
+GS_FSR=false
 GS_HDR=false
+
+adjust_monitor_mode() {
+    MONITORS_JSON=$(hyprctl -j monitors 2>/dev/null || true)
+    if [[ -z "$MONITORS_JSON" ]] || ! jq -e 'type == "array"' >/dev/null 2>&1 <<< "$MONITORS_JSON"; then
+        return
+    fi
+    CURRENT_MODE=$(jq -r '[.[] | select(.focused)][0] | if . then "\(.width) \(.height) \(.refreshRate)" else empty end' <<< "$MONITORS_JSON")
+    MODE_COUNT=$(jq -r --arg resolution "${GS_W}x${GS_H}@" '[.[] | select(.focused)][0].availableModes[]? | select(startswith($resolution))] | length' <<< "$MONITORS_JSON")
+    MODE_SUPPORTED=$(jq -r --arg resolution "${GS_W}x${GS_H}@" --argjson requested "$GS_R" '[.[] | select(.focused)][0].availableModes[]? | select(startswith($resolution)) | capture("@(?<hz>[0-9]+(\\.[0-9]+)?)Hz$").hz | tonumber | select((. - $requested | abs) < 0.6)] | length > 0' <<< "$MONITORS_JSON")
+    if [[ "$MODE_COUNT" -gt 0 && "$MODE_SUPPORTED" != "true" && -n "$CURRENT_MODE" ]]; then
+        read -r GS_W GS_H CURRENT_REFRESH <<< "$CURRENT_MODE"
+        GS_R=$(awk -v rate="$CURRENT_REFRESH" 'BEGIN { printf "%d", rate + 0.5 }')
+        if command -v notify-send >/dev/null 2>&1; then
+            notify-send -a "Bulldoze Gaming" "Modo de tela ajustado" "O modo salvo não está disponível; usando o modo atual do monitor." &
+        fi
+    fi
+}
 
 # 1. Carrega configurações da Central de Controle
 if [[ -f "$CONFIG_FILE" ]]; then
@@ -36,6 +60,7 @@ if [[ -f "$CONFIG_FILE" ]]; then
         GS_FSR=$(jq -r '.gamescope_config.fsr // false' "$CONFIG_FILE")
         GS_FSR_SHARP=$(jq -r '.gamescope_config.fsr_sharpness // 2' "$CONFIG_FILE")
         GS_SCALER_FILTER=$(jq -r '.gamescope_config.scaler_filter // "fsr"' "$CONFIG_FILE")
+        [[ "$GS_SCALER_FILTER" =~ ^(fsr|nis|linear|nearest|auto)$ ]] || GS_SCALER_FILTER=auto
         GS_SCALER_TYPE=$(jq -r '.gamescope_config.scaler_type // "fit"' "$CONFIG_FILE")
         GS_INTEGER=$(jq -r '.gamescope_config.integer_scaling // false' "$CONFIG_FILE")
         GS_VRR=$(jq -r '.gamescope_config.adaptive_sync // false' "$CONFIG_FILE")
@@ -43,30 +68,47 @@ if [[ -f "$CONFIG_FILE" ]]; then
         GS_CUSTOM=$(jq -r '.gamescope_config.custom_args // empty' "$CONFIG_FILE")
         GS_FORCE_GRAB=$(jq -r '.gamescope_config.force_grab_cursor // false' "$CONFIG_FILE")
         
-        GAMESCOPE_ARGS="-W $GS_W -H $GS_H -r $GS_R"
-        [[ -n "$GS_RENDER_W" && -n "$GS_RENDER_H" && "$GS_RENDER_W" -gt 0 && "$GS_RENDER_H" -gt 0 ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS -w $GS_RENDER_W -h $GS_RENDER_H"
-        [[ "$GS_FULLSCREEN" == "true" ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS --fullscreen"
-        [[ "$GS_BORDERLESS" == "true" ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS -b"
-        [[ "$GS_FORCE_GRAB" == "true" ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS --force-grab-cursor"
-        [[ "$GS_HDR" == "true" ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS --hdr-enabled"
-        [[ "$GS_HDR_ITM" == "true" ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS --hdr-itm-enabled"
-        [[ -n "$GS_HDR_NITS" && "$GS_HDR_NITS" != "400" && "$GS_HDR_NITS" -gt 0 ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS --hdr-sdr-content-nits $GS_HDR_NITS"
-        if [[ "$GS_FSR" == "true" ]]; then
-            GAMESCOPE_ARGS="$GAMESCOPE_ARGS -F ${GS_SCALER_FILTER:-fsr} --fsr-sharpness $GS_FSR_SHARP"
-        elif [[ -n "$GS_SCALER_FILTER" && "$GS_SCALER_FILTER" != "auto" && "$GS_SCALER_FILTER" != "fsr" ]]; then
-            GAMESCOPE_ARGS="$GAMESCOPE_ARGS -F $GS_SCALER_FILTER"
+        for numeric in GS_W GS_H GS_R GS_HDR_NITS GS_FSR_SHARP GS_FPS_LIMIT GS_RENDER_W GS_RENDER_H; do
+            [[ ${!numeric} =~ ^[0-9]+$ ]] || printf -v "$numeric" '%s' 0
+        done
+        (( GS_W > 0 && GS_H > 0 )) || { GS_W=2560; GS_H=1440; }
+        (( GS_R > 0 )) || GS_R=60
+        # Keep output mode aligned with a mode advertised by the focused monitor.
+        adjust_monitor_mode
+        GAMESCOPE_ARGS=(-W "$GS_W" -H "$GS_H" -r "$GS_R")
+        [[ -n "$GS_RENDER_W" && -n "$GS_RENDER_H" && "$GS_RENDER_W" -gt 0 && "$GS_RENDER_H" -gt 0 ]] && GAMESCOPE_ARGS+=(-w "$GS_RENDER_W" -h "$GS_RENDER_H")
+        [[ "$GS_FULLSCREEN" == "true" ]] && GAMESCOPE_ARGS+=(--fullscreen)
+        [[ "$GS_BORDERLESS" == "true" ]] && GAMESCOPE_ARGS+=(-b)
+        [[ "$GS_FORCE_GRAB" == "true" ]] && GAMESCOPE_ARGS+=(--force-grab-cursor)
+        [[ "$GS_HDR" == "true" ]] && GAMESCOPE_ARGS+=(--hdr-enabled)
+        [[ "$GS_HDR_ITM" == "true" ]] && GAMESCOPE_ARGS+=(--hdr-itm-enabled)
+        (( GS_HDR_NITS > 0 && GS_HDR_NITS != 400 )) && GAMESCOPE_ARGS+=(--hdr-sdr-content-nits "$GS_HDR_NITS")
+        if [[ "$GS_FSR" == "true" && "$GS_SCALER_FILTER" == "fsr" ]]; then
+            (( GS_FSR_SHARP <= 10 )) || GS_FSR_SHARP=2
+            GAMESCOPE_ARGS+=(-F fsr --fsr-sharpness "$GS_FSR_SHARP")
+        elif [[ "$GS_SCALER_FILTER" =~ ^(nis|linear|nearest)$ ]]; then
+            GAMESCOPE_ARGS+=(-F "$GS_SCALER_FILTER")
         fi
         if [[ "$GS_INTEGER" == "true" ]]; then
-            GAMESCOPE_ARGS="$GAMESCOPE_ARGS -S integer"
+            GAMESCOPE_ARGS+=(-S integer)
         elif [[ -n "$GS_SCALER_TYPE" && "$GS_SCALER_TYPE" != "fit" && "$GS_SCALER_TYPE" != "auto" ]]; then
-            GAMESCOPE_ARGS="$GAMESCOPE_ARGS -S $GS_SCALER_TYPE"
+            [[ "$GS_SCALER_TYPE" =~ ^(fit|fill|stretch)$ ]] && GAMESCOPE_ARGS+=(-S "$GS_SCALER_TYPE")
         fi
-        [[ "$GS_VRR" == "true" ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS --adaptive-sync"
-        [[ "$GS_FPS_LIMIT" -gt 0 ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS --max-fps $GS_FPS_LIMIT"
-        [[ -n "$GS_CUSTOM" ]] && GAMESCOPE_ARGS="$GAMESCOPE_ARGS $GS_CUSTOM"
+        [[ "$GS_VRR" == "true" ]] && GAMESCOPE_ARGS+=(--adaptive-sync)
+        (( GS_FPS_LIMIT > 0 )) && GAMESCOPE_ARGS+=(--max-fps "$GS_FPS_LIMIT")
+        # Custom options are tokenized without shell evaluation.
+        if [[ -n "$GS_CUSTOM" ]]; then
+            read -r -a CUSTOM_ARGS <<< "$GS_CUSTOM"
+            GAMESCOPE_ARGS+=("${CUSTOM_ARGS[@]}")
+        fi
     else
         CUSTOM_GAMESCOPE_ARGS=$(jq -r '.gamescope_args // empty' "$CONFIG_FILE" 2>/dev/null)
-        [[ -n "$CUSTOM_GAMESCOPE_ARGS" ]] && GAMESCOPE_ARGS="$CUSTOM_GAMESCOPE_ARGS"
+        if [[ -n "$CUSTOM_GAMESCOPE_ARGS" ]]; then
+            read -r -a GAMESCOPE_ARGS <<< "$CUSTOM_GAMESCOPE_ARGS"
+        else
+            adjust_monitor_mode
+            GAMESCOPE_ARGS=(-W "$GS_W" -H "$GS_H" -r "$GS_R" --fullscreen)
+        fi
     fi
 
     # MangoHud Config
@@ -110,8 +152,8 @@ ACTIVE_FEATURES=()
 if [[ "$USE_GAMESCOPE" == "true" ]]; then
     GS_LABEL="Gamescope"
     [[ "$GS_HDR" == "true" ]] && GS_LABEL="$GS_LABEL (HDR)"
-    [[ -n "$GS_RENDER_W" && "$GS_RENDER_W" -gt 0 ]] && GS_LABEL="$GS_LABEL (${GS_RENDER_H}p->$GS_H"p")"
-    [[ "$GS_FSR" == "true" ]] && GS_LABEL="$GS_LABEL [${GS_SCALER_FILTER^^}]"
+    [[ -n "$GS_RENDER_W" && "$GS_RENDER_W" =~ ^[0-9]+$ && "$GS_RENDER_W" -gt 0 ]] && GS_LABEL="$GS_LABEL (${GS_RENDER_W}x${GS_RENDER_H} -> ${GS_W}x${GS_H})"
+    [[ "$GS_FSR" == "true" || "$GS_SCALER_FILTER" =~ ^(nis|linear|nearest)$ ]] && GS_LABEL="$GS_LABEL [${GS_SCALER_FILTER^^}]"
     ACTIVE_FEATURES+=("$GS_LABEL")
 fi
 if [[ "$USE_MANGOHUD" == "true" ]]; then
@@ -132,10 +174,9 @@ if [[ "$USE_MANGOHUD" == "true" && ${#MANGOHUD_CONF_ITEMS[@]} -gt 0 ]]; then
     export MANGOHUD_CONFIG=$(IFS=","; echo "${MANGOHUD_CONF_ITEMS[*]}")
 fi
 
-# 4.1 Otimizações AMD Radeon (Mesa RADV & DPM) via Bulldoptimizer
+# 4.1 Otimizações de ambiente Mesa RADV. Não altera sysfs nem força clocks persistentes.
 if [[ "$USE_BULLDOPTIMIZER" == "true" ]]; then
     BO_RADV=$(jq -r '.bulldoptimizer_config.radv_optimizations // true' "$CONFIG_FILE" 2>/dev/null)
-    BO_AMD_DPM=$(jq -r '.bulldoptimizer_config.amd_dpm // true' "$CONFIG_FILE" 2>/dev/null)
 
     if [[ "$BO_RADV" == "true" ]]; then
         export AMD_VULKAN_ICD="RADV"
@@ -146,14 +187,6 @@ if [[ "$USE_BULLDOPTIMIZER" == "true" ]]; then
         export mesa_glthread=true
     fi
 
-    if [[ "$BO_AMD_DPM" == "true" ]]; then
-        for card in /sys/class/drm/card*/device/power_dpm_force_performance_level; do
-            [[ -w "$card" ]] && echo "high" > "$card" 2>/dev/null
-        done
-        for prof in /sys/class/drm/card*/device/pp_power_profile_mode; do
-            [[ -w "$prof" ]] && echo "1" > "$prof" 2>/dev/null
-        done
-    fi
 fi
 
 # 5. Encadeia a ordem de execução
@@ -164,8 +197,7 @@ if [[ "$USE_GAMEMODE" == "true" ]] && command -v gamemoderun &>/dev/null; then
 fi
 
 if [[ "$USE_GAMESCOPE" == "true" ]] && command -v gamescope &>/dev/null; then
-    # shellcheck disable=SC2086
-    CMD+=("gamescope" $GAMESCOPE_ARGS "--")
+    CMD+=("gamescope" "${GAMESCOPE_ARGS[@]}" "--")
 fi
 
 if [[ "$USE_MANGOHUD" == "true" ]] && command -v mangohud &>/dev/null; then

@@ -1464,7 +1464,7 @@ Item {
                     GroupBanner {
                         iconGlyph: ""
                         title: "4. Bulldoptimizer — Otimizações de Sistema & Driver"
-                        subtitle: "Suspende efeitos gráficos do Hyprland e força frequências máximas na GPU AMD"
+                        subtitle: "Ajustes reversíveis por jogo; não altera clocks globais nem efeitos do compositor"
                     }
 
                     SectionHeader { title: "Shell & Sistema" }
@@ -1482,39 +1482,7 @@ Item {
                         }
                     }
 
-                    SettingToggleRow {
-                        iconGlyph: ""
-                        title: "Desativar Efeitos do Hyprland"
-                        subtitle: "Desativa blur, sombras e animações do compositor ao ativar o Bulldoptimizer"
-                        checked: root.game ? root.game.boHyprlandEffects : true
-                        onToggled: {
-                            if (root.game) {
-                                root.game.boHyprlandEffects = !root.game.boHyprlandEffects
-                                root.game.saveConfig()
-                                if (root.game.bulldoptimizerEnabled) {
-                                    root.game.applyBulldoptimizer(true)
-                                }
-                            }
-                        }
-                    }
-
                     SectionHeader { title: "Hardware & Driver GPU (AMD Radeon)" }
-
-                    SettingToggleRow {
-                        iconGlyph: ""
-                        title: "AMD DPM Performance (Max Clocks)"
-                        subtitle: "Trava GPU Core e VRAM em clocks de alto desempenho para eliminar micro-stutters"
-                        checked: root.game ? root.game.boAmdDpm : true
-                        onToggled: {
-                            if (root.game) {
-                                root.game.boAmdDpm = !root.game.boAmdDpm
-                                root.game.saveConfig()
-                                if (root.game.bulldoptimizerEnabled) {
-                                    root.game.applyBulldoptimizer(true)
-                                }
-                            }
-                        }
-                    }
 
                     SettingToggleRow {
                         iconGlyph: "⚡"

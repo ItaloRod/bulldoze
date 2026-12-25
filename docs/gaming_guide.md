@@ -1,6 +1,6 @@
 # 🎮 Guia Completo: Gamescope & MangoHud no Bulldoze 3.0
 
-Este documento descreve detalhadamente cada opção do painel de **Jogos (Gaming Settings)** integrado à Central de Controle do Bulldoze, explicando seu funcionamento interno, impacto no desempenho e as recomendações de uso para o seu setup (**AMD Radeon RX 9070 XT + Ryzen 7 5700X + Monitor 2560x1440 @ 240Hz**).
+Este guia descreve as opções presentes no painel de jogos e no wrapper `scripts/bulldoze-game-run`. O efeito depende das versões instaladas, do jogo, do driver e dos modos suportados pelo monitor. Resoluções menores podem reduzir a carga de renderização, mas não garantem aumento específico de FPS.
 
 ---
 
@@ -36,19 +36,19 @@ O **Gamescope** é um micro-compositor Wayland desenvolvido pela Valve (o mesmo 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │ JOGO RENDERIZA EM: 1080p (1920x1080)                     │
-│ -> A GPU processa menos pixels = FPS MUITO MAIOR        │
+│ -> A GPU processa menos pixels; o ganho varia por jogo   │
 └────────────────────────────┬─────────────────────────────┘
                              │
                              ▼
 ┌──────────────────────────────────────────────────────────┐
-│ GAMESCOPE APLICA: AMD FSR / NVIDIA NIS + NITIDEZ         │
-│ -> Reconstrói bordas, texturas e preserva nitidez        │
+│ GAMESCOPE APLICA: FILTRO DE ESCALA CONFIGURADO           │
+│ -> A qualidade depende do filtro, jogo e driver          │
 └────────────────────────────┬─────────────────────────────┘
                              │
                              ▼
 ┌──────────────────────────────────────────────────────────┐
-│ SAÍDA FINAL NA TELA: 2K Nativo (2560x1440 @ 240Hz)      │
-│ -> Preenche todo o seu monitor sem bordas ou borrões     │
+│ SAÍDA FINAL: RESOLUÇÃO E TAXA CONFIGURADAS               │
+│ -> Devem ser compatíveis com o monitor e Gamescope       │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -67,7 +67,7 @@ O **Gamescope** é um micro-compositor Wayland desenvolvido pela Valve (o mesmo 
 * **O que faz:** Define a resolução virtual em que o jogo roda internamente antes de ser ampliado para o monitor.
 * **Opções no Painel:**
   * **Nativa (2K / 1440p):** O jogo roda nativamente em 2560x1440 (sem upscaling). Máxima qualidade visual.
-  * **1080p (1920x1080 - 75%):** *Modo Qualidade*. Roda internamente em Full HD e amplia para 2K. Proporciona ganho de **35% a 50% de FPS** mantendo a imagem extremamente nítida com FSR/NIS.
+  * **1080p (1920x1080):** exemplo de resolução interna abaixo de 1440p. O ganho depende de o jogo estar limitado pela GPU.
   * **960p (1706x960 - 66%):** *Modo Balanceado*. Ideal para jogos muito pesados (ex: Cities: Skylines com mods ou Cyberpunk).
   * **720p (1280x720 - 50%):** *Modo Desempenho / Inteiro*. Renderiza na metade da resolução do monitor. Excelente para jogos 2D/Pixel Art com *Escalonamento Inteiro* (escala perfeita de 2x).
 
@@ -85,48 +85,43 @@ O **Gamescope** é um micro-compositor Wayland desenvolvido pela Valve (o mesmo 
 * **O que faz:** Define a fórmula matemática usada para ampliar a imagem renderizada para a resolução da tela.
 * **Opções Disponíveis:**
   * **FSR (AMD FidelityFX Super Resolution 1.0):** Reconstrói bordas geométricas e aplica contraste adaptativo em duas passagens. Excelente definição geral.
-  * **NIS (NVIDIA Image Scaling v1.0.3):** Algoritmo proprietário da NVIDIA otimizado para placas GeForce (como a sua RTX 3060). Produz excelente nitidez direcional com baixíssimo overhead.
+  * **NIS:** o wrapper oferece o identificador `nis`, mas o suporte depende da versão/build do Gamescope e do driver. Confirme antes de usá-lo.
   * **Linear:** Filtro bilinear suave tradicional. Deixa a imagem mais macia, sem efeito de sharpening.
   * **Nearest (Vizinho Mais Próximo):** Não interpola pixels; mantém blocos puros.
 
 ---
 
 ### Nitidez do Upscaler
-* **Argumento aplicado:** `--fsr-sharpness <0-20>`
-* **O que faz:** Ajusta o nível de pós-processamento de nitidez do FSR/NIS.
-* **Escala do Slider:**
-  * **0 a 2:** Nitidez Máxima (Sharp). Ideal para compensar resoluções de entrada menores (como 1080p para 1440p).
-  * **5:** Padrão balanceado da Valve.
-  * **15 a 20:** Imagem mais suave (Soft).
+* **Argumento aplicado:** `--fsr-sharpness <valor>` quando FSR está ativo.
+* **Valores oferecidos pela interface:** 0 (suave), 2 (padrão), 5 (nítido) e 10 (máximo). O resultado visual deve ser ajustado no jogo; não há garantia de um padrão universal.
 
 ---
 
 ### Escalonamento Inteiro
 * **Argumento aplicado:** `-S integer`
-* **O que faz:** Força o Gamescope a multiplicar cada pixel por um número inteiro exato (1x, 2x, 3x), sem fazer interpolação fracionária.
-* **Exemplo Prático:** Renderizando em 720p (1280x720) num monitor de 1440p (2560x1440), cada pixel vira um bloco exato de 2x2 pixels. Elimina 100% de borrões em jogos retrô, emuladores e pixel-art.
+* **O que faz:** Solicita o modo de escala inteira (`-S integer`). O enquadramento e as bordas dependem da relação entre resolução de entrada e saída.
 
 ---
 
 ### Taxa de Atualização (Hz)
 * **Argumento aplicado:** `-r <Hz>`
 * **O que faz:** Sincroniza a taxa de varredura do micro-compositor com o monitor.
-* **Opções:** `240Hz`, `165Hz`, `144Hz`, `120Hz`, `60Hz`.
-* **Recomendação:** Deixe em `240Hz` para aproveitar o painel do seu monitor.
+* **Opções mostradas pela interface:** `240Hz`, `165Hz`, `144Hz`, `120Hz`, `60Hz`.
+* Escolha um modo disponível no monitor e aceito pela instalação do Gamescope. A lista da interface é fixa; no lançamento, o wrapper verifica os modos anunciados pelo monitor em Hyprland e usa o modo atual como fallback se o modo salvo não estiver disponível.
 
 ---
 
 ### Modos de Janela & Sincronização
-* **Tela Cheia Nativa (`--fullscreen`):** Captura a tela de forma exclusiva. Recomendado para menor latência de entrada (input lag).
+* **Tela Cheia (`--fullscreen`):** solicita tela cheia ao Gamescope. O efeito sobre latência varia conforme jogo, compositor e driver.
 * **Janela Sem Bordas (`-b`):** Executa em janela borderless. Facilita o Alt+Tab para a área de trabalho sem perder o foco.
-* **Taxa Variável / VRR (`--adaptive-sync`):** Ativa G-Sync / FreeSync no monitor para eliminar tearing sem introduzir o atraso do V-Sync tradicional.
+* **Taxa Variável / VRR (`--adaptive-sync`):** solicita adaptive sync; depende de monitor, compositor, driver e suporte efetivo do Gamescope.
 
 ---
 
 ### HDR & Inverse Tone Mapping
-* **Habilitar Saída HDR (`--hdr-enabled`):** Ativa o pipeline de cores de 10-bit para telas compatíveis com HDR.
+* **Habilitar Saída HDR (`--hdr-enabled`):** solicita HDR. Essa opção não garante sozinha um pipeline HDR funcional nem saída de 10 bits.
 * **Mapeamento Inverso SDR ➔ HDR (`--hdr-itm-enabled`):** Utiliza algoritmo em shader para expandir o alcance dinâmico de jogos desenvolvidos originalmente em SDR.
-* **Luminância de Conteúdo SDR (`--hdr-sdr-content-nits`):** Ajusta o brilho base de elementos da interface e texturas convencionais dentro do espaço HDR (padrão recomendado: 300 a 400 nits).
+* **Luminância SDR (`--hdr-sdr-content-nits`):** controla o parâmetro SDR do Gamescope. O valor depende do monitor e da preferência; não há padrão universal recomendado.
 
 ---
 
@@ -135,18 +130,18 @@ O **Gamescope** é um micro-compositor Wayland desenvolvido pela Valve (o mesmo 
 O **MangoHud** projeta uma camada de telemetria diretamente na tela com baixíssimo impacto no desempenho.
 
 ### Presets Rápidos
-* **Essencial:** FPS, Consumo de VRAM e Consumo de RAM (foco no uso de memória solicitado).
+* **Essencial:** conjunto de métricas definido pelo painel; pode incluir FPS, frametime, RAM, VRAM, GPU e CPU.
 * **Completo:** Todas as métricas (temperaturas, frequências de clock em MHz, consumo elétrico em Watts, CPU e GPU).
 * **Mínimo:** Exibição ultra compacta em linha única.
 
 ### Métricas Individuais
-* **Consumo de VRAM (`vram`):** Mostra quantos MB/GB da memória da sua RTX 3060 (12GB) o jogo está consumindo.
+* **Consumo de VRAM (`vram`):** métrica disponibilizada pelo MangoHud; compatibilidade e disponibilidade dependem do hardware/driver.
 * **Consumo de RAM (`ram`):** Mostra o total de memória RAM do sistema em uso.
 * **Uso & Temp da GPU (`gpu_stats`, `gpu_temp`):** Carga percentual da GPU e temperatura em °C.
 * **Clock da GPU (`gpu_core_clock`):** Frequência atual do chip gráfico (MHz).
 * **Potência da GPU (`gpu_power`):** Consumo em Watts da placa de vídeo.
-* **Uso, Temp & Clock da CPU (`cpu_stats`, `cpu_temp`, `cpu_mhz`):** Métricas do seu Ryzen 7 5700X.
-* **Gráfico de Frametimes (`frametime`):** Linha de consistência de quadros em milissegundos. Se a linha estiver reta, o jogo está perfeitamente fluido; picos indicam *stuttering*.
+* **Uso, Temp & Clock da CPU (`cpu_stats`, `cpu_temp`, `cpu_mhz`):** métricas expostas pelo MangoHud e sensores disponíveis no sistema.
+* **Frametime (`frametime`):** mostra o intervalo entre quadros; picos ajudam a identificar variações, mas não diagnosticam sozinhos a causa.
 * **Posição na Tela:** Escolha entre os 4 cantos (`Superior Esquerdo`, `Superior Direito`, `Inferior Esquerdo`, `Inferior Direito`).
 
 ---
@@ -163,7 +158,7 @@ bulldoze-game-run %command%
 
 ### No Cities: Skylines (com Mods / Bypass do Launcher):
 ```bash
-WINEDLLOVERRIDES="winhttp=n,b" bulldoze-game-run eval $(echo "%command%" | sed "s/dowser.exe/Cities.exe/")
+WINEDLLOVERRIDES="winhttp=n,b" bulldoze-game-run %command%
 ```
 
 ### No Heroic / Lutris / Terminal:
@@ -173,11 +168,11 @@ bulldoze-game-run /caminho/para/o/executavel
 
 ---
 
-## 5. Perfis Recomendados para o seu Setup
+## 5. Exemplos para começar
 
 | Cenário | Renderização | Saída | Upscaler | Nitidez | VRR | MangoHud |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Jogos Pesados / Simulação (ex: Cities: Skylines)** | `1080p` | `1440p` | `NIS` ou `FSR` | `2` | `Ativo` | `Essencial` (VRAM + RAM) |
-| **Jogos Competitivos (FPS / Alta Taxa)** | `1080p` | `1440p` | `FSR` | `1` | `Ativo` | `Mínimo` |
-| **Jogos Leves / Qualidade Máxima** | `Nativa (2K)`| `1440p` | Desativado | - | `Ativo` | `Essencial` |
-| **Jogos 2D / Retrô / Emuladores** | `720p` | `1440p` | `Escala Inteira` | - | Desativado | Desativado |
+| **Jogos limitados pela GPU** | Reduzir gradualmente | Modo disponível | FSR ou linear | Ajustar no jogo | Conforme suporte | Opcional |
+| **Jogos competitivos** | Nativa ou resolução validada | Modo disponível | Conforme preferência | Ajustar no jogo | Conforme suporte | Mínimo |
+| **Jogos leves** | Nativa | Modo disponível | Desativado | — | Conforme suporte | Opcional |
+| **Jogos 2D / retrô** | Testar proporções inteiras | Modo disponível | Escala inteira, se compatível | — | Opcional | Desativado |

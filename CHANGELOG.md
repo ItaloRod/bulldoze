@@ -4,6 +4,95 @@ Todas as mudanças notáveis no projeto **Bulldoze Desktop Shell** estão docume
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/) e este projeto adere ao [Versionamento Semântico](https://semver.org/).
 
+## [3.5.2] - 2026-12
+
+### 💬 Chat, Configuração do Sistema e Melhorias de Integração
+- **Painel de chat e shell (`components/ChatPanel.qml`, `shell.qml`)**:
+  - Adicionado painel de chat e integração com a interface principal.
+  - Refinado o fluxo das ilhas e das barras de configuração e bandeja do sistema.
+- **Rede e Bluetooth (`modules/Network.qml`, `modules/Bluetooth.qml`)**:
+  - Melhorada a integração com NetworkManager e BlueZ, incluindo leitura de estado e ações de conexão.
+- **Jogos e configuração (`modules/Gaming.qml`, `scripts/bulldoze-game-run`, `scripts/write-config.py`)**:
+  - Aprimorado o wrapper de jogos e adicionada ferramenta para gravar configurações.
+  - Atualizados os guias de jogos e otimizações do sistema.
+- **Greeter e notificações (`components/Greeter.qml`, `scripts/greetd-client.py`, `components/NotificationCenter.qml`)**:
+  - Atualizados o fluxo de autenticação do greetd, a instalação do greeter e a apresentação de notificações.
+- **Documentação e perfil (`README.md`, `docs/`, `modules/UserProfile.qml`)**:
+  - Atualizada a documentação da estrutura atual do projeto, dos componentes e das opções de configuração.
+
+### 🔔 Central de Notificações Estilo macOS & Expansão do Launcher Flutuante na Dynamic Island
+- **Central de Notificações com Estilo macOS e Deeplink Completo (`components/NotificationCenter.qml`, `modules/Notifications.qml`, `docs/specs/notification_center.md`)**:
+  - Buffer ampliado de 15 para até 25 notificações (`maxBuffer: 25`) com descarte automático das mais antigas (FIFO/FILO).
+  - Cálculo e exibição de tempo relativo idêntico ao macOS (`"agora"`, `"há 2 min"`, `"há 1 hora"`, `"há 2 dias"`) com rastreamento dinâmico de timestamps por notificação.
+  - Faixa vertical estreita (largura de 380px) posicionada no canto superior direito, estendendo-se suavemente até o canto inferior direito.
+  - Visual de cartões individuais em Liquid Glass escuro translúcido com cantos arredondados de 16px, container de ícone de app estilo esquilo/squircle (36x36px com raio de 8px), tipografia refinada e botão individual de descarte (``).
+  - Botão de lixeira flutuante (``) fixado no rodapé para limpar todas as notificações (`dismissAll`) de uma só vez com confirmação tátil, sem poluição de título no cabeçalho.
+  - Deeplink completo: ao clicar no cartão da notificação ou no toast flutuante, o sistema dispara a ação nativa do FreeDesktop (`invoke()`), abre URLs externas no navegador padrão (`xdg-open` / `Qt.openUrlExternally`) e foca a janela correspondente no Hyprland (`hyprctl dispatch focuswindow`).
+  - Toasts temporários flutuantes mantidos para novas notificações recebidas com a central fechada (~4,5s de duração).
+- **Bandeja do Sistema: Integração do Botão de Notificações com Badge Numérico (`components/views/TrayBarView.qml`, `shell.qml`)**:
+  - Pílula flutuante superior direita agora abriga os ícones de bandeja ativos e um botão dedicado com ícone de sino (``) e micro-badge contador de pendências (ex.: `1`, `99+`), separado por um divisor sutil.
+  - A pílula superior direita permanece sempre acessível com acionamento estritamente via clique, eliminando disparos acidentais por hover.
+- **Dynamic Island Morphing: Novo Launcher Flutuante (33% Largura x 50% Altura) (`shell.qml`, `components/views/LauncherBarView.qml`, `docs/specs/new_launcher.md`)**:
+  - A Dynamic Island central superior ($y = 8\text{px}$) agora se expande de forma elástica (*Easing.OutBack* / *Easing.OutCubic*) transformando-se diretamente no novo Launcher flutuante com dimensões de 33% da largura e 50% da altura da tela, com cantos de 24px em Liquid Glass.
+  - Remoção do modal fullscreen estático anterior: o launcher agora é uma extensão fluida e viva da Dynamic Island.
+  - Acionamento no hover com *Dwell Timer* de 250ms na ilha compacta, evitando aberturas acidentais durante a passagem rápida do cursor.
+  - Fechamento prático e confiável por overlay transparente ao clicar fora da ilha, pela tecla `Esc` ou por perda de foco via `HyprlandFocusGrab`.
+  - Transição de conteúdo coordenada: o relógio central (`DefaultBarView`) realiza fade-out suave (180ms) enquanto o Launcher (`LauncherBarView`) surge em fade-in suave (220ms).
+  - Reorganização das abas de navegação para a parte superior horizontal: barra superior de 48px contendo apenas os ícones das categorias (`` Home, `` Wi-Fi, `` Bluetooth, `` Som, `` Wallpaper e `` Gaming) com botão de fechar (``) à direita, liberando 100% da largura útil para o conteúdo com rolagem suave (`Flickable`/`ScrollView`).
+
+### 🔍 Spotlight Superpowers & Integração Nativa com Dolphin e qView
+- **Spotlight: Listagem Completa de Aplicativos (`*`) e Pesquisa Web no Firefox (`/`) (`components/Spotlight.qml`)**:
+  - Implementado modo estrito `*` (`isAllAppsMode`): exibe a lista completa de todos os aplicativos instalados no sistema ordenados de A a Z com seus respectivos ícones do tema, navegáveis por teclado e mouse.
+  - Implementado modo web `/` (`isWebSearchMode`): permite pesquisar diretamente na internet via Firefox com o comando `firefox --search`, transformando dinamicamente o ícone de busca no logotipo do Firefox (`` em `#FF7139`).
+  - Suporte a abertura direta de URLs iniciadas por `http://` ou `https://`.
+  - Placeholder dinâmico e inteligente com orientações de uso (`* todos, / web, > comando`), com auto-reset do índice de seleção ao alternar o texto.
+- **Gerenciador de Arquivos Padrão: Transição do Thunar para o Dolphin (`docs/design.md`, `agents.md`, `hyprland.lua`)**:
+  - Dolphin definido como o gerenciador de arquivos padrão do sistema (`inode/directory` via `xdg-mime` e `gio`).
+  - Harmonização visual completa do Dolphin com o Bulldoze Design System: paleta escura monocromática (`#0e0e11` / `#121215` / `#2d2d32`), acentos em ciano Nord `#88C0D0`, ícones `Colloid-Teal-Nord-Dark` e tipografia `Roboto 10px`.
+  - Ocultação da barra de menus legada por padrão (`MenuBar=Disabled`), toolbar compacta e ícones de lugares padronizados em 22px.
+  - Atalho global `SUPER + E` configurado no Hyprland para abertura instantânea do Dolphin, com opacidade de 78%, cantos arredondados de 12px e blur translúcido.
+- **Visualizador de Imagens Minimalista: Integração com o qView (`hyprland.lua`)**:
+  - Associação do `qView` como aplicativo padrão para todos os formatos de imagem (`PNG`, `JPEG`, `WebP`, `GIF`, `SVG`, `BMP`, `AVIF`, etc.).
+  - Regra de janela no Hyprland configurada para modo flutuante centralizado (`float = true`, `center = true`), preservando o dimensionamento nativo e proporção das imagens.
+- **Modularização e Calibração dos Componentes do Shell (`shell.qml`, `TopBar.qml`, `NotificationCenter.qml`, `ConfirmDialog.qml`, `Appearance.qml`, `Theme.qml`)**:
+  - Desacoplamento da TopBar em componentes especializados (`TopBar.qml`, `TopBarClock.qml`, `TopBarTray.qml`).
+  - Nova central de notificações com buffer expandido (`maxBuffer: 15`) e diálogo de confirmação universal de ações do sistema (`ConfirmDialog.qml`).
+  - Calibração de tokens de vidro translúcido (`glassFill: "#1A000000"`, `glassFillDark: "#20000000"`) e sombras suaves para evitar escurecimento excessivo do blur do wallpaper.
+
+### 🏝️ Bulldoze Dynamic Islands: Transição para Pílulas Flutuantes, Liquid Glass e Sombra Unificada
+- **Redesign Arquitetural: Dynamic Islands Flutuantes e Remoção da Moldura Perimetral (`shell.qml`, `docs/design.md`, `agents.md`)**:
+  - Remoção completa de ~840 linhas de código vetorial da moldura perimetral contínua de 8px (`unifiedShape`) e das curvas de transição côncavas acopladas aos bezels do monitor.
+  - As bordas da tela agora são 100% livres e desimpedidas, mantendo transparência nativa e click-through Wayland através do cálculo dinâmico em `mask: Region`.
+  - Todos os componentes do shell agora flutuam como Dynamic Islands e pílulas independentes com margem padrão de 8px (`islandMargin: 8`):
+    - **Top Island**: Pílula compacta de repouso no topo ($y = 8\text{px}$) com expansão suave para o Launcher Central (920×640px).
+    - **Workspaces & Spotlight**: Pílula inferior de workspaces e dock de pesquisa flutuando a 8px da base da tela.
+    - **Barra de Áudio Lateral**: Pílula vertical flutuando a 8px da borda lateral esquerda.
+    - **Central de Notificações & System Tray**: Pílulas flutuando nos cantos inferior-direito e superior-direito com 8px de afastamento em ambos os eixos.
+- **Design System Apple Liquid Glass & Sombra Padrão Unificada (`components/LiquidGlass.qml`, `components/Theme.qml`)**:
+  - Novo componente reutilizável `LiquidGlass.qml` integrando iluminação física multicamada:
+    - Realce de luz especular superior via `ShapePath` (`glassBorderTop: "#4DFFFFFF"`).
+    - Borda sutil perimetral e realce suave inferior (`glassBorderBottom: "#14FFFFFF"`).
+    - Refração e reflexo difuso interno simulando lente de vidro curvada (`glassHighlight: "#26FFFFFF"`).
+  - Sombra padrão unificada aplicada a todos os componentes via `MultiEffect`:
+    - `shadowColor: "#59000000"` (35% alpha preto).
+    - `shadowRadius: 20`, `shadowOffsetY: 6`, `shadowOffsetX: 0`.
+  - Escala de raios adaptativa: cápsulas e pílulas compactas com raio integral `height / 2` (`radiusPill: 9999`); ilhas e modais expandidos com `radiusIsland: 28` e `radiusIslandLarge: 32`.
+- **LockScreen & Greeter: Cards Flutuantes Centralizados com Backdrop Blur (`components/LockScreen.qml`, `components/Greeter.qml`)**:
+  - Desacoplamento físico do topo: tanto a tela de bloqueio quanto o Greeter do `greetd` agora flutuam perfeitamente centralizados vertical e horizontalmente (`anchors.centerIn: parent`).
+  - Remoção de qualquer contorno perimetral externo e adição de container de desfoque de fundo recortado no raio do card (`radiusIslandLarge: 32`), preservando 100% da saturação do wallpaper subjacente sem escurecimento artificial.
+  - Acabamento completo em Liquid Glass e sombra padrão unificada.
+- **Hyprland: Calibração de Gaps, Arredondamento e Sombras de Janela (`hyprland.lua`, `examples/hyprland.lua.example`)**:
+  - Calibração proporcional de `gaps_out: top 56, right 16, bottom 16, left 16`: eliminada qualquer sobreposição da Dynamic Island sobre as janelas superiores, garantindo uma margem uniforme e proporcional de 16px de wallpaper livre abaixo da ilha e em todos os cantos.
+  - Aumento do raio de arredondamento das janelas para 12px (`rounding = 12`) harmonizando com a escala de cantos `radiusItem`.
+  - Ativação de sombra nas decorações de janela do Hyprland (`decoration.shadow`) espelhando com fidelidade os parâmetros da sombra padrão (`range = 20`, `color = "rgba(00000059)"`, `offset = "0 6"`).
+- **Padronização de Tonalidade do Terminal Kitty (`kitty.conf`, `examples/kitty.conf.example`)**:
+  - Calibração de `background_opacity` de `0.20` para `0.10` e ativação de `background_blur 1`, equalizando perfeitamente a luminosidade do vidro do terminal com o acabamento translúcido e reflexivo da Dynamic Island.
+- **Correção da Linha Divisória de Categorias nas Configurações (`LauncherBarView.qml`)**:
+  - Ajustada a linha divisória (`separator`) abaixo dos botões de categorias para centralizar e acompanhar rigorosamente a largura dos itens (`width: categoryRail.width`), eliminando a linha solta que se estendia além dos ícones na janela expandida.
+- **Harmonização Visual do Firefox & Thunar (`userChrome.css`, `gtk.css`)**:
+  - **Firefox**: Abas ativas, abas verticais e barra de endereços (URL bar) atualizadas para formato de pílula (`border-radius: 9999px`), realce de borda Liquid Glass (`--bulldoze-glass-border-top`, `--bulldoze-glass-border-bottom`) e sombra padrão unificada.
+  - **Thunar / GTK3**: Botões de navegação e barra de ferramentas padronizados em pílula com sombreamento suave, e abas com cantos superiores arredondados em 12px.
+
 ## [3.5.1] - 2026-09
 
 ### 🥾 Bulldoze GRUB 3.0: Tema QHD Estilo Spotlight, Baker de Wallpaper e Pré-visualização

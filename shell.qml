@@ -12,12 +12,23 @@ import "modules"
 ShellRoot {
     id: shell
 
-    property string activeMode: "none" // "none" | "wifi" | "bluetooth" | "audio" | "gaming" | "gaming-settings" | "wallpaper" | "launcher" | "settings" | "power" | "profile" | "notifications"
+    property string activeMode: "none" // "none" | "launcher" | "settings" | "wallpaper" | "gaming"
     property string activeLauncherTab: "home"
     property alias activeSettingsTab: shell.activeLauncherTab
     property bool isFullscreenActive: false
     property bool isLauncherOpen: false
-    property real notchActualWidth: 200
+    property bool isSpotlightOpen: false
+    property bool isNotifOpen: false
+    property bool isChatOpen: false
+    property bool isConfirmOpen: false
+    property string confirmTitle: ""
+    property string confirmDesc: ""
+    property string confirmAction: ""
+    property string confirmIcon: ""
+
+    Process {
+        id: confirmActionProc
+    }
 
     Process {
         id: hyprEventsProc
@@ -31,6 +42,10 @@ ShellRoot {
                 }
             }
         }
+    }
+
+    Appearance {
+        id: globalAppearance
     }
 
     Theme {
@@ -62,12 +77,6 @@ ShellRoot {
         id: globalNotifications
         property bool ready: false
 
-        onNotificationReceived: notif => {
-            if (ready && !shell.isLauncherOpen) {
-                shell.showNotificationOsd()
-            }
-        }
-
         Component.onCompleted: {
             readyTimer.start()
         }
@@ -83,13 +92,13 @@ ShellRoot {
         property bool ready: false
 
         onVolumeChanged: {
-            if (ready && !((shell.activeMode === "launcher" || shell.activeMode === "settings") && shell.activeLauncherTab === "sound") && !shell.isLauncherOpen) {
+            if (ready && !(shell.isLauncherOpen && shell.activeLauncherTab === "sound")) {
                 shell.showAudioBar()
             }
         }
 
         onMutedChanged: {
-            if (ready && !((shell.activeMode === "launcher" || shell.activeMode === "settings") && shell.activeLauncherTab === "sound") && !shell.isLauncherOpen) {
+            if (ready && !(shell.isLauncherOpen && shell.activeLauncherTab === "sound")) {
                 shell.showAudioBar()
             }
         }
@@ -119,9 +128,6 @@ ShellRoot {
     property var currentFocusedWorkspace: Hyprland.focusedWorkspace
     onCurrentFocusedWorkspaceChanged: {
         if (shell.wsReady) {
-            if (shell.isLauncherOpen) {
-                shell.isLauncherOpen = false
-            }
             shell.showWorkspaceBar(2000)
         }
     }
@@ -144,84 +150,6 @@ ShellRoot {
         }
     }
 
-    property bool isNotifOpen: false
-    property bool isNotifExpanded: false
-
-    property var notifDismissTimer: Timer {
-        id: notifDismissTimer
-        interval: 2500
-        repeat: false
-        onTriggered: {
-            shell.closeNotification()
-        }
-    }
-
-    property var notifExpandTimer: Timer {
-        id: notifExpandTimer
-        interval: 2000
-        repeat: false
-        onTriggered: {
-            if (shell.isNotifOpen && globalNotifications.count > 1) {
-                shell.isNotifExpanded = true
-            }
-        }
-    }
-
-    function showAudioBar() {
-        if (shell.isFullscreenActive) return
-        if ((shell.activeMode === "launcher" || shell.activeMode === "settings") && shell.activeLauncherTab === "sound") return
-        shell.isAudioBarOpen = true
-        audioBarTimer.restart()
-    }
-
-    function toggleAudioBar() {
-        if (shell.isAudioBarOpen) {
-            shell.isAudioBarOpen = false
-            audioBarTimer.stop()
-        } else {
-            shell.isAudioBarOpen = true
-            audioBarTimer.restart()
-        }
-    }
-
-    function showNotificationOsd() {
-        if (shell.isFullscreenActive) return
-        shell.isNotifExpanded = false
-        shell.isNotifOpen = true
-        notifDismissTimer.restart()
-    }
-
-    function showNotificationCorner() {
-        if (shell.isFullscreenActive) return
-        notifDismissTimer.stop()
-        shell.isNotifExpanded = false
-        shell.isNotifOpen = true
-    }
-
-    function closeNotification() {
-        notifDismissTimer.stop()
-        notifExpandTimer.stop()
-        shell.isNotifOpen = false
-        shell.isNotifExpanded = false
-    }
-
-    function showWorkspaceBar(timeout) {
-        if (shell.isFullscreenActive) return
-        if (shell.isLauncherOpen) return
-        shell.isWorkspaceOpen = true
-        if (timeout > 0) {
-            workspaceBarTimer.interval = timeout
-            workspaceBarTimer.restart()
-        } else {
-            workspaceBarTimer.stop()
-        }
-    }
-
-    function closeWorkspaceBar() {
-        workspaceBarTimer.stop()
-        shell.isWorkspaceOpen = false
-    }
-
     property bool isTrayOpen: false
     property bool isTrayMenuOpen: false
     readonly property int trayItemCount: (SystemTray.items && SystemTray.items.values) ? SystemTray.items.values.length : 0
@@ -237,47 +165,65 @@ ShellRoot {
         shell.isTrayOpen = false
     }
 
-    function toggleMode(mode) {
-        if (shell.isLauncherOpen) shell.isLauncherOpen = false
-        if (activeMode === mode) {
-            activeMode = "none"
+    function toggleTrayBar() {
+        if (shell.isTrayOpen) {
+            shell.closeTrayBar()
         } else {
-            activeMode = mode
+            shell.showTrayBar()
         }
     }
 
-    property bool preventAutoOpenSettings: false
+    function showAudioBar() {
+        if (shell.isFullscreenActive) return
+        if (shell.isLauncherOpen && shell.activeLauncherTab === "sound") return
+        shell.isAudioBarOpen = true
+        audioBarTimer.restart()
+    }
 
-    function closeActiveMode(manual) {
-        if (manual && (shell.activeMode === "launcher" || shell.activeMode === "settings")) {
-            shell.preventAutoOpenSettings = true
+    function toggleAudioBar() {
+        if (shell.isAudioBarOpen) {
+            shell.isAudioBarOpen = false
+            audioBarTimer.stop()
         } else {
-            shell.preventAutoOpenSettings = false
+            shell.isAudioBarOpen = true
+            audioBarTimer.restart()
         }
-        activeMode = "none"
+    }
+
+    function showWorkspaceBar(timeout) {
+        if (shell.isFullscreenActive) return
+        shell.isWorkspaceOpen = true
+        if (timeout > 0) {
+            workspaceBarTimer.interval = timeout
+            workspaceBarTimer.restart()
+        } else {
+            workspaceBarTimer.stop()
+        }
+    }
+
+    function closeWorkspaceBar() {
+        workspaceBarTimer.stop()
+        shell.isWorkspaceOpen = false
     }
 
     function toggleLauncher() {
         if (shell.isLauncherOpen) {
-            shell.isLauncherOpen = false
+            shell.closeLauncher()
         } else {
-            shell.closeWorkspaceBar()
-            shell.closeActiveMode()
-            shell.isLauncherOpen = true
+            shell.openLauncherTab("home")
         }
     }
 
-    function toggleGamingModal() {
-        shell.toggleMode("gaming-settings")
-    }
-
     function openLauncherTab(tab) {
-        if (shell.isLauncherOpen) shell.isLauncherOpen = false
+        shell.closeWorkspaceBar()
+        shell.closeSpotlight()
+        shell.closeNotification()
+        shell.closeChat()
         shell.isAudioBarOpen = false
         shell.audioBarTimer.stop()
-        shell.preventAutoOpenSettings = false
         shell.activeLauncherTab = tab || "home"
         shell.activeMode = "launcher"
+        shell.isLauncherOpen = true
     }
 
     function openSettingsTab(tab) {
@@ -285,23 +231,78 @@ ShellRoot {
     }
 
     function toggleLauncherBar() {
-        if (shell.activeMode === "launcher" || shell.activeMode === "settings") {
-            shell.closeActiveMode(true)
-        } else {
-            shell.openLauncherTab("home")
-        }
+        shell.toggleLauncher()
     }
 
     function toggleSettings() {
-        shell.toggleLauncherBar()
+        shell.toggleLauncher()
     }
 
-    function toggleWallpaperModal() {
-        shell.toggleMode("wallpaper")
+    function closeLauncher() {
+        shell.isLauncherOpen = false
+        shell.activeMode = "none"
+    }
+
+    function closeActiveMode() {
+        shell.closeLauncher()
+    }
+
+    function toggleChat() {
+        if (shell.isChatOpen) {
+            shell.isChatOpen = false
+        } else {
+            shell.closeLauncher()
+            shell.closeSpotlight()
+            shell.closeNotification()
+            shell.isChatOpen = true
+        }
+    }
+    function closeChat() { shell.isChatOpen = false }
+
+    function toggleSpotlight() {
+        if (shell.isSpotlightOpen) {
+            shell.closeSpotlight()
+        } else {
+            shell.closeLauncher()
+            shell.closeNotification()
+            shell.closeChat()
+            shell.isSpotlightOpen = true
+        }
+    }
+
+    function openSpotlight() {
+        shell.closeLauncher()
+        shell.closeNotification()
+        shell.closeChat()
+        shell.isSpotlightOpen = true
+    }
+
+    function closeSpotlight() {
+        shell.isSpotlightOpen = false
+    }
+
+    function toggleNotifications() {
+        if (shell.isNotifOpen) {
+            shell.closeNotification()
+        } else {
+            shell.closeSpotlight()
+            shell.closeChat()
+            shell.isNotifOpen = true
+        }
+    }
+
+    function openNotifications() {
+        shell.closeSpotlight()
+        shell.closeChat()
+        shell.isNotifOpen = true
+    }
+
+    function closeNotification() {
+        shell.isNotifOpen = false
     }
 
     function activateWorkspace(id) {
-        if (shell.isLauncherOpen) shell.isLauncherOpen = false
+        if (shell.isLauncherOpen) shell.closeLauncher()
         for (const workspace of Hyprland.workspaces.values) {
             if (workspace.id === id) {
                 workspace.activate()
@@ -311,32 +312,71 @@ ShellRoot {
     }
 
     function lockScreen() {
-        shell.closeActiveMode()
+        shell.closeLauncher()
+        shell.closeSpotlight()
+        shell.closeNotification()
+        shell.closeChat()
         globalLockScreen.lock()
+    }
+
+    function requestConfirm(title, desc, action, icon) {
+        shell.closeLauncher()
+        shell.closeSpotlight()
+        shell.closeNotification()
+        shell.closeChat()
+        shell.confirmTitle = title || "Confirmação"
+        shell.confirmDesc = desc || "Deseja realmente prosseguir?"
+        shell.confirmAction = action || ""
+        shell.confirmIcon = icon || ""
+        shell.isConfirmOpen = true
+    }
+
+    function cancelConfirm() {
+        shell.isConfirmOpen = false
+        shell.confirmAction = ""
+    }
+
+    function acceptConfirm() {
+        const act = shell.confirmAction
+        shell.isConfirmOpen = false
+        shell.confirmAction = ""
+        if (act) {
+            confirmActionProc.exec(["sh", "-c", act])
+        }
     }
 
     IpcHandler {
         target: "shell"
         function toggleLauncher() { shell.toggleLauncher() }
-        function toggleSearch() { shell.toggleLauncher() }
+        function toggleSearch() { shell.toggleSpotlight() }
+        function toggleSpotlight() { shell.toggleSpotlight() }
+        function openSpotlight() { shell.openSpotlight() }
+        function closeSpotlight() { shell.closeSpotlight() }
+        function toggleChat() { shell.toggleChat() }
         function toggleWorkspaces() { if (shell.isWorkspaceOpen) shell.closeWorkspaceBar(); else shell.showWorkspaceBar(2000) }
         function showWorkspaces() { shell.showWorkspaceBar(2000) }
         function toggleAudio() { shell.toggleAudioBar() }
         function toggleGaming() { shell.openLauncherTab("gaming") }
-        function toggleGamingSettings() { shell.toggleMode("gaming-settings") }
-        function toggleSettings() { shell.toggleLauncherBar() }
-        function toggleLauncherBar() { shell.toggleLauncherBar() }
+        function toggleGamingSettings() { shell.openLauncherTab("gaming") }
+        function toggleSettings() { shell.toggleLauncher() }
+        function toggleTray() { shell.toggleTrayBar() }
+        function showTray() { shell.showTrayBar() }
+        function closeTray() { shell.closeTrayBar() }
+        function toggleLauncherBar() { shell.toggleLauncher() }
         function openSettings(tab: string) { shell.openLauncherTab(tab) }
         function openLauncher(tab: string) { shell.openLauncherTab(tab) }
-        function toggleWallpaper() { shell.toggleMode("wallpaper") }
-        function toggleWallpaperModal() { shell.toggleWallpaperModal() }
+        function toggleWallpaper() { shell.openLauncherTab("wallpaper") }
+        function toggleWallpaperModal() { shell.openLauncherTab("wallpaper") }
         function toggleProfile() { shell.openLauncherTab("home") }
         function togglePowerMenu() { shell.openLauncherTab("home") }
-        function toggleNotifications() { if (shell.isNotifOpen) shell.closeNotification(); else shell.showNotificationCorner() }
-        function expandNotifications() { shell.isNotifOpen = true; shell.isNotifExpanded = true }
+        function toggleNotifications() { shell.toggleNotifications() }
+        function expandNotifications() { shell.openNotifications() }
         function toggleControlCenter() { shell.openLauncherTab("home") }
-        function closeActiveMode() { shell.closeActiveMode(true); shell.isLauncherOpen = false }
+        function closeActiveMode() { shell.closeLauncher() }
+        function closeLauncher() { shell.closeLauncher() }
         function lockScreen() { shell.lockScreen() }
+        function requestConfirm(title: string, desc: string, action: string, icon: string) { shell.requestConfirm(title, desc, action, icon) }
+        function cancelConfirm() { shell.cancelConfirm() }
         function raiseVolume() { globalAudio.stepVolume(0.05); shell.showAudioBar() }
         function lowerVolume() { globalAudio.stepVolume(-0.05); shell.showAudioBar() }
         function toggleMute() { globalAudio.toggleMute(); shell.showAudioBar() }
@@ -393,7 +433,7 @@ ShellRoot {
         }
     }
 
-    // Unified Morphing Top Notch Bar & Screen Border Frame
+    // Main Bulldoze Shell Window: Dynamic Island, Tray, Launcher, Spotlight, Notifications, Audio, Workspaces & Confirm Dialog
     Variants {
         model: Quickshell.screens
 
@@ -404,11 +444,11 @@ ShellRoot {
                 screen: modelData
 
                 WlrLayershell.namespace: "bulldoze-bar"
-                WlrLayershell.layer: shell.isLauncherOpen ? WlrLayer.Overlay : WlrLayer.Top
-                WlrLayershell.keyboardFocus: (shell.isLauncherOpen || shell.activeMode === "wallpaper") ? WlrKeyboardFocus.Exclusive : ((shell.activeMode === "launcher" || shell.activeMode === "settings") ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
-                exclusiveZone: 0
-                focusable: shell.isLauncherOpen || shell.activeMode === "wallpaper" || shell.activeMode === "launcher" || shell.activeMode === "settings"
-                visible: (!shell.isFullscreenActive || shell.activeMode !== "none" || shell.isLauncherOpen) && mainContainer.opacity > 0.001
+                WlrLayershell.layer: (shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isChatOpen) ? WlrLayer.Overlay : WlrLayer.Top
+                WlrLayershell.keyboardFocus: (shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen || shell.isChatOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                exclusiveZone: -1
+                focusable: shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen || shell.isChatOpen
+                visible: (!shell.isFullscreenActive || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isConfirmOpen || shell.isNotifOpen || shell.isChatOpen) && mainContainer.opacity > 0.001
                 color: "transparent"
 
                 anchors {
@@ -419,10 +459,20 @@ ShellRoot {
                 }
 
                 mask: Region {
-                    item: shell.isLauncherOpen ? fullscreenOverlay : notchContainer
+                    item: shell.isConfirmOpen ? confirmDialog :
+                          shell.isChatOpen ? chatDismissOverlay :
+                          shell.isLauncherOpen ? launcherDismissOverlay :
+                          shell.isSpotlightOpen ? spotlightModal :
+                          shell.isNotifOpen ? notifCenter : null
 
                     Region {
-                        item: (shell.activeMode === "none" && !shell.isLauncherOpen && typeof notchTopTrigger !== "undefined") ? notchTopTrigger : null
+                        item: (!shell.isFullscreenActive) ? notchContainer : null
+                    }
+
+                    Region {
+                        item: (!shell.isLauncherOpen && !shell.isFullscreenActive)
+                            ? topTrayContainer
+                            : null
                     }
 
                     Region {
@@ -430,30 +480,30 @@ ShellRoot {
                     }
 
                     Region {
-                        item: (shell.isNotifOpen || root.animNotifHeight > 0) ? (typeof bottomNotifContainer !== "undefined" ? bottomNotifContainer : null) : (typeof notifCornerTrigger !== "undefined" ? notifCornerTrigger : null)
+                        item: (!shell.isNotifOpen && notifCenter.toastVisible) ? notifCenter.toastContainer : null
                     }
 
                     Region {
-                        item: (shell.trayItemCount > 0)
-                            ? ((shell.isTrayOpen || root.animTrayHeight > 0)
-                                ? (typeof topTrayContainer !== "undefined" ? topTrayContainer : null)
-                                : (typeof trayCornerTrigger !== "undefined" ? trayCornerTrigger : null))
-                            : null
-                    }
-
-                    Region {
-                        item: (shell.isLauncherOpen || shell.isWorkspaceOpen || root.animLauncherHeight > 0)
-                            ? (typeof bottomLauncherContainer !== "undefined" ? bottomLauncherContainer : null)
-                            : (typeof workspaceBottomTrigger !== "undefined" ? workspaceBottomTrigger : null)
+                        item: (shell.isWorkspaceOpen || shell.isChatOpen || root.animLauncherHeight > 0)
+                            ? bottomLauncherContainer
+                            : workspaceBottomTrigger
                     }
                 }
 
                 HyprlandFocusGrab {
                     windows: [root]
-                    active: shell.isLauncherOpen
+                    active: shell.isConfirmOpen || shell.isLauncherOpen || shell.isSpotlightOpen || shell.isNotifOpen || shell.isChatOpen
                     onCleared: {
-                        if (shell.isLauncherOpen) {
-                            shell.isLauncherOpen = false
+                        if (shell.isConfirmOpen) {
+                            shell.cancelConfirm()
+                        } else if (shell.isChatOpen) {
+                            shell.closeChat()
+                        } else if (shell.isSpotlightOpen) {
+                            shell.closeSpotlight()
+                        } else if (shell.isLauncherOpen) {
+                            shell.closeLauncher()
+                        } else if (shell.isNotifOpen) {
+                            shell.closeNotification()
                         }
                     }
                 }
@@ -462,90 +512,62 @@ ShellRoot {
                     id: theme
                 }
 
-                readonly property real borderThickness: 8
-                readonly property real innerRadius: 8
-                readonly property real concaveWidth: theme.notchConcaveWidth
-                readonly property real concaveHeight: theme.notchConcaveHeight
-                readonly property real bottomRadius: theme.notchBottomRadius
-                readonly property real topRadius: 18
-
-                property bool isHovered: (typeof notchHover !== "undefined" && typeof topHoverHandler !== "undefined") ? (notchHover.hovered || topHoverHandler.hovered) : false
+                // Dynamic Island Top Bar Geometry & Animation (Collapsed vs Expanded Launcher)
                 property int collapsedWidth: (defaultBarView && defaultBarView.contentCollapsedWidth > 0) ? defaultBarView.contentCollapsedWidth : 170
+                property real targetNotchWidth: shell.isLauncherOpen ? Math.round(root.width * 0.33) : collapsedWidth
+                property real targetNotchHeight: shell.isLauncherOpen ? Math.round(root.height * 0.50) : theme.notchHeight
 
-                property int targetWidth: {
-                    if (shell.activeMode === "launcher" || shell.activeMode === "settings") return 920
-                    if (shell.activeMode === "wallpaper") return 920
-                    if (shell.activeMode === "gaming-settings") return 720
-                    return collapsedWidth
-                }
-
-                property int targetHeight: {
-                    if (shell.activeMode === "launcher" || shell.activeMode === "settings") return 640
-                    if (shell.activeMode === "wallpaper") return 620
-                    if (shell.activeMode === "gaming-settings") return 580
-                    return theme.notchHeight
-                }
-
-                property real animNotchWidth: targetWidth
-                property real animNotchHeight: targetHeight
+                property real animNotchWidth: targetNotchWidth
+                property real animNotchHeight: targetNotchHeight
 
                 Behavior on animNotchWidth {
                     NumberAnimation {
-                        duration: shell.activeMode !== "none" ? theme.animDurationSlow : theme.notchCollapseDuration
-                        easing.type: shell.activeMode !== "none" ? Easing.OutBack : Easing.InOutCubic
-                        easing.overshoot: theme.stickyOvershoot
+                        duration: shell.isLauncherOpen ? 320 : theme.animDurationFast
+                        easing.type: shell.isLauncherOpen ? Easing.OutBack : Easing.OutCubic
+                        easing.overshoot: shell.isLauncherOpen ? 1.06 : 1.15
                     }
                 }
 
                 Behavior on animNotchHeight {
                     NumberAnimation {
-                        duration: shell.activeMode !== "none" ? theme.animDurationSlow : theme.notchCollapseDuration
-                        easing.type: shell.activeMode !== "none" ? Easing.OutBack : Easing.InOutCubic
-                        easing.overshoot: theme.stickyOvershoot
+                        duration: shell.isLauncherOpen ? 320 : theme.animDurationFast
+                        easing.type: shell.isLauncherOpen ? Easing.OutBack : Easing.OutCubic
+                        easing.overshoot: shell.isLauncherOpen ? 1.06 : 1.15
                     }
                 }
 
                 readonly property real notchLeft: Math.round((root.width - animNotchWidth) / 2)
                 readonly property real notchRight: notchLeft + animNotchWidth
 
-                // Bottom Morphing Dock (Launcher & Workspace View)
-                readonly property int workspaceCount: {
-                    let count = 0
-                    for (const ws of Hyprland.workspaces.values) {
-                        if (ws && ws.id > 0) count++
-                    }
-                    return Math.max(1, count)
-                }
-                readonly property int workspacePillsWidth: 22 + (12 * (workspaceCount - 1))
-                property int workspaceTargetWidth: Math.max(80, workspacePillsWidth + (theme.contentInset * 2) + (root.concaveWidth * 2))
-                property int launcherTargetHeight: shell.isLauncherOpen ? 480 : (shell.isWorkspaceOpen ? 32 : 0)
-                property int launcherTargetWidth: shell.isLauncherOpen ? 640 : root.workspaceTargetWidth
-                property real animLauncherHeight: launcherTargetHeight
-                property real animLauncherWidth: launcherTargetWidth
+                // System Tray Panel geometry (top-right corner floating pill)
+                readonly property int trayHeight: theme.notchHeight
+                property int trayTargetWidth: (topTrayView && topTrayView.idealWidth > 0) ? topTrayView.idealWidth : 48
+                property real targetTrayWidth: trayTargetWidth
+                property real targetTrayHeight: trayHeight
 
-                readonly property real dockCurveFactor: Math.min(1.0, Math.max(0.0, animLauncherHeight / (concaveHeight + topRadius)))
-                readonly property real dockConcaveHeight: concaveHeight * dockCurveFactor
-                readonly property real dockConcaveWidth: concaveWidth * dockCurveFactor
-                readonly property real dockTopRadius: topRadius * dockCurveFactor
+                property real animTrayWidth: targetTrayWidth
+                property real animTrayHeight: targetTrayHeight
 
-                Behavior on animLauncherHeight {
+                Behavior on animTrayWidth {
                     NumberAnimation {
-                        duration: shell.isLauncherOpen ? theme.animDurationSlow : (shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit)
-                        easing.type: (shell.isLauncherOpen || shell.isWorkspaceOpen) ? Easing.OutBack : Easing.InQuad
-                        easing.overshoot: 1.15
+                        duration: theme.animDurationFast
+                        easing.type: Easing.OutBack
+                        easing.overshoot: 1.05
                     }
                 }
 
-                Behavior on animLauncherWidth {
+                Behavior on animTrayHeight {
                     NumberAnimation {
-                        duration: shell.isLauncherOpen ? theme.animDurationSlow : (shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit)
-                        easing.type: (shell.isLauncherOpen || shell.isWorkspaceOpen) ? Easing.OutBack : Easing.InQuad
+                        duration: theme.animDurationFast
+                        easing.type: Easing.OutBack
+                        easing.overshoot: 1.05
                     }
                 }
 
-                readonly property real launcherLeft: Math.round((root.width - animLauncherWidth) / 2)
-                readonly property real launcherRight: launcherLeft + animLauncherWidth
-                readonly property real launcherTop: root.height - root.borderThickness - animLauncherHeight
+                readonly property real trayRight: root.width - theme.islandMargin
+                readonly property real trayLeft: trayRight - animTrayWidth
+                readonly property real trayTop: theme.islandMargin
+                readonly property real trayBottom: trayTop + animTrayHeight
 
                 // Left Audio Bar Morphing Properties
                 property int audioTargetWidth: shell.isAudioBarOpen ? 48 : 0
@@ -568,95 +590,55 @@ ShellRoot {
                     }
                 }
 
+                readonly property real audioLeft: theme.islandMargin
                 readonly property real audioTop: Math.round((root.height - animAudioHeight) / 2)
-                readonly property real audioBottom: audioTop + animAudioHeight
-                readonly property real audioRight: root.borderThickness + animAudioWidth
 
-                // Notification Panel geometry (bottom-right corner)
-                readonly property int notifWidth: 400
-                readonly property int notifCollapsedHeight: 66
-                readonly property int notifEmptyHeight: 56
-                property int notifExpandedHeight: {
-                    if (globalNotifications.count === 0) return notifEmptyHeight
-                    let visibleCount = Math.min(globalNotifications.count, 4)
-                    return (visibleCount * 66) + 38
+                // Bottom Workspace Dock
+                readonly property real concaveWidth: theme.notchConcaveWidth
+                readonly property real concaveHeight: theme.notchConcaveHeight
+                readonly property real bottomRadius: theme.notchBottomRadius
+                readonly property real topRadius: 18
+
+                readonly property int workspaceCount: {
+                    let count = 0
+                    for (const ws of Hyprland.workspaces.values) {
+                        if (ws && ws.id > 0) count++
+                    }
+                    return Math.max(1, count)
                 }
+                readonly property int workspacePillsWidth: 22 + (12 * (workspaceCount - 1))
+                property int chatTargetWidth: 640
+                property int chatTargetHeight: 480
+                property int workspaceTargetWidth: Math.max(116, workspacePillsWidth + (theme.contentInset * 2) + 36)
+                property int launcherTargetHeight: shell.isChatOpen ? root.chatTargetHeight : (shell.isWorkspaceOpen ? 32 : 0)
+                property int launcherTargetWidth: shell.isChatOpen ? root.chatTargetWidth : root.workspaceTargetWidth
+                property real animLauncherHeight: launcherTargetHeight
+                property real animLauncherWidth: launcherTargetWidth
 
-                property real targetNotifHeight: {
-                    if (!shell.isNotifOpen) return 0
-                    if (shell.isNotifExpanded) return notifExpandedHeight
-                    if (globalNotifications.count === 0) return notifEmptyHeight
-                    return notifCollapsedHeight
-                }
-
-                property real targetNotifWidth: {
-                    if (!shell.isNotifOpen && animNotifHeight === 0) return 0
-                    return notifWidth
-                }
-
-                property real animNotifWidth: targetNotifWidth
-                property real animNotifHeight: targetNotifHeight
-
-                Behavior on animNotifWidth {
+                Behavior on animLauncherHeight {
                     NumberAnimation {
-                        duration: shell.isNotifOpen ? theme.animDurationFast : theme.animDurationExit
-                        easing.type: shell.isNotifOpen ? Easing.OutBack : Easing.InCubic
-                        easing.overshoot: 1.05
+                        duration: shell.isChatOpen ? 320 : (shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit)
+                        easing.type: (shell.isChatOpen || shell.isWorkspaceOpen) ? Easing.OutBack : Easing.InQuad
+                        easing.overshoot: shell.isChatOpen ? 1.05 : 1.15
                     }
                 }
 
-                Behavior on animNotifHeight {
+                Behavior on animLauncherWidth {
                     NumberAnimation {
-                        duration: shell.isNotifOpen ? theme.animDurationFast : theme.animDurationExit
-                        easing.type: shell.isNotifOpen ? Easing.OutBack : Easing.InCubic
-                        easing.overshoot: 1.05
+                        duration: shell.isChatOpen ? 320 : (shell.isWorkspaceOpen ? theme.animDurationNormal : theme.animDurationExit)
+                        easing.type: (shell.isChatOpen || shell.isWorkspaceOpen) ? Easing.OutBack : Easing.InQuad
+                        easing.overshoot: shell.isChatOpen ? 1.05 : 1.15
                     }
                 }
 
-                property real notifRight: root.width - root.borderThickness
-                property real notifLeft: notifRight - animNotifWidth
-                property real notifTop: root.height - root.borderThickness - animNotifHeight
-
-                // System Tray Panel geometry (top-right corner)
-                readonly property int trayHeight: theme.notchHeight
-                property int trayTargetWidth: (topTrayView && topTrayView.idealWidth > 0) ? topTrayView.idealWidth : 48
-                property real targetTrayWidth: (shell.isTrayOpen && shell.trayItemCount > 0) ? trayTargetWidth : 0
-                property real targetTrayHeight: (shell.isTrayOpen && shell.trayItemCount > 0) ? trayHeight : 0
-
-                property real animTrayWidth: targetTrayWidth
-                property real animTrayHeight: targetTrayHeight
-
-                Behavior on animTrayWidth {
-                    NumberAnimation {
-                        duration: shell.isTrayOpen ? theme.animDurationFast : theme.animDurationExit
-                        easing.type: shell.isTrayOpen ? Easing.OutBack : Easing.InCubic
-                        easing.overshoot: 1.05
-                    }
-                }
-
-                Behavior on animTrayHeight {
-                    NumberAnimation {
-                        duration: shell.isTrayOpen ? theme.animDurationFast : theme.animDurationExit
-                        easing.type: shell.isTrayOpen ? Easing.OutBack : Easing.InCubic
-                        easing.overshoot: 1.05
-                    }
-                }
-
-                property real trayRight: root.width - root.borderThickness
-                property real trayLeft: trayRight - animTrayWidth
-                property real trayBottom: root.borderThickness + animTrayHeight
-
-                onAnimNotchWidthChanged: {
-                    shell.notchActualWidth = animNotchWidth
-                }
-                Component.onCompleted: {
-                    shell.notchActualWidth = animNotchWidth
-                }
+                readonly property real launcherLeft: Math.round((root.width - animLauncherWidth) / 2)
+                readonly property real launcherRight: launcherLeft + animLauncherWidth
+                readonly property real launcherTop: root.height - theme.islandMargin - animLauncherHeight
 
                 Item {
                     id: mainContainer
                     anchors.fill: parent
-                    opacity: (shell.isFullscreenActive && shell.activeMode === "none" && !shell.isLauncherOpen) ? 0.0 : 1.0
+                    opacity: (shell.isFullscreenActive && !shell.isLauncherOpen && !shell.isSpotlightOpen && !shell.isConfirmOpen && !shell.isNotifOpen && !shell.isChatOpen) ? 0.0 : 1.0
 
                     Behavior on opacity {
                         NumberAnimation {
@@ -665,1077 +647,195 @@ ShellRoot {
                         }
                     }
 
-                    // Continuous unified vector shape for perimeter frame + notch
-                    Shape {
-                        id: unifiedShape
+                    // Centered Spotlight Search Modal
+                    Spotlight {
+                        id: spotlightModal
                         anchors.fill: parent
-                        antialiasing: true
-                        visible: parent.width > 0 && parent.height > 0
-
-                        // 1. Unified Glass Fill (Flush to screen edges + seamless notch cutout)
-                        ShapePath {
-                            fillRule: ShapePath.OddEvenFill
-                            fillColor: theme.glassFill
-                            strokeColor: "transparent"
-                            strokeWidth: 0
-
-                            // Outer Boundary (Flush with physical monitor edges)
-                            startX: 0
-                            startY: 0
-
-                            PathLine { x: root.width; y: 0 }
-                            PathLine { x: root.width; y: root.height }
-                            PathLine { x: 0; y: root.height }
-                            PathLine { x: 0; y: 0 }
-
-                            // Inner Cutout (Counter-Clockwise - 16px frame seamlessly flaring down into notch)
-                            PathMove {
-                                x: root.notchLeft
-                                y: root.borderThickness
-                            }
-
-                            // Top-left smooth concave transition flaring into notch
-                            PathCubic {
-                                x: root.notchLeft + root.concaveWidth
-                                y: root.borderThickness + root.concaveHeight
-                                control1X: root.notchLeft + (root.concaveWidth * 0.5)
-                                control1Y: root.borderThickness
-                                control2X: root.notchLeft + root.concaveWidth
-                                control2Y: root.borderThickness + (root.concaveHeight * 0.5)
-                            }
-
-                            // Left vertical edge
-                            PathLine {
-                                x: root.notchLeft + root.concaveWidth
-                                y: root.animNotchHeight - root.bottomRadius
-                            }
-
-                            // Bottom-left smooth convex rounded corner
-                            PathCubic {
-                                x: root.notchLeft + root.concaveWidth + root.bottomRadius
-                                y: root.animNotchHeight
-                                control1X: root.notchLeft + root.concaveWidth
-                                control1Y: root.animNotchHeight - (root.bottomRadius * 0.5)
-                                control2X: root.notchLeft + root.concaveWidth + (root.bottomRadius * 0.5)
-                                control2Y: root.animNotchHeight
-                            }
-
-                            // Bottom horizontal edge
-                            PathLine {
-                                x: root.notchRight - root.concaveWidth - root.bottomRadius
-                                y: root.animNotchHeight
-                            }
-
-                            // Bottom-right smooth convex rounded corner
-                            PathCubic {
-                                x: root.notchRight - root.concaveWidth
-                                y: root.animNotchHeight - root.bottomRadius
-                                control1X: root.notchRight - root.concaveWidth - (root.bottomRadius * 0.5)
-                                control1Y: root.animNotchHeight
-                                control2X: root.notchRight - root.concaveWidth
-                                control2Y: root.animNotchHeight - (root.bottomRadius * 0.5)
-                            }
-
-                            // Right vertical edge
-                            PathLine {
-                                x: root.notchRight - root.concaveWidth
-                                y: root.borderThickness + root.concaveHeight
-                            }
-
-                            // Top-right smooth concave transition flaring into top bezel
-                            PathCubic {
-                                x: root.notchRight
-                                y: root.borderThickness
-                                control1X: root.notchRight - root.concaveWidth
-                                control1Y: root.borderThickness + (root.concaveHeight * 0.5)
-                                control2X: root.notchRight - (root.concaveWidth * 0.5)
-                                control2Y: root.borderThickness
-                            }
-
-                            // Top horizontal border towards top-right tray
-                            PathLine {
-                                x: root.animTrayHeight > 0
-                                   ? (root.trayLeft - root.concaveWidth)
-                                   : (root.width - root.borderThickness - root.innerRadius)
-                                y: root.borderThickness
-                            }
-
-                            // Top-right concave transition flaring down into tray left edge
-                            PathCubic {
-                                x: root.animTrayHeight > 0
-                                   ? root.trayLeft
-                                   : (root.width - root.borderThickness)
-                                y: root.animTrayHeight > 0
-                                   ? (root.borderThickness + root.concaveHeight)
-                                   : (root.borderThickness + root.innerRadius)
-                                control1X: root.animTrayHeight > 0
-                                           ? (root.trayLeft - (root.concaveWidth * 0.5))
-                                           : (root.width - root.borderThickness - (root.innerRadius * 0.5))
-                                control1Y: root.borderThickness
-                                control2X: root.animTrayHeight > 0
-                                           ? root.trayLeft
-                                           : (root.width - root.borderThickness)
-                                control2Y: root.animTrayHeight > 0
-                                           ? (root.borderThickness + (root.concaveHeight * 0.5))
-                                           : (root.borderThickness + (root.innerRadius * 0.5))
-                            }
-
-                            // Left vertical edge of tray panel
-                            PathLine {
-                                x: root.animTrayHeight > 0
-                                   ? root.trayLeft
-                                   : (root.width - root.borderThickness)
-                                y: root.animTrayHeight > 0
-                                   ? (root.trayBottom - root.bottomRadius)
-                                   : (root.borderThickness + root.innerRadius)
-                            }
-
-                            // Bottom-left convex rounded corner of tray panel
-                            PathCubic {
-                                x: root.animTrayHeight > 0
-                                   ? (root.trayLeft + root.bottomRadius)
-                                   : (root.width - root.borderThickness)
-                                y: root.animTrayHeight > 0
-                                   ? root.trayBottom
-                                   : (root.borderThickness + root.innerRadius)
-                                control1X: root.animTrayHeight > 0
-                                           ? root.trayLeft
-                                           : (root.width - root.borderThickness)
-                                control1Y: root.animTrayHeight > 0
-                                           ? (root.trayBottom - (root.bottomRadius * 0.5))
-                                           : (root.borderThickness + root.innerRadius)
-                                control2X: root.animTrayHeight > 0
-                                           ? (root.trayLeft + (root.bottomRadius * 0.5))
-                                           : (root.width - root.borderThickness)
-                                control2Y: root.animTrayHeight > 0
-                                           ? root.trayBottom
-                                           : (root.borderThickness + root.innerRadius)
-                            }
-
-                            // Bottom horizontal edge of tray panel
-                            PathLine {
-                                x: root.animTrayHeight > 0
-                                   ? (root.width - root.borderThickness - root.concaveHeight)
-                                   : (root.width - root.borderThickness)
-                                y: root.animTrayHeight > 0
-                                   ? root.trayBottom
-                                   : (root.borderThickness + root.innerRadius)
-                            }
-
-                            // Concave transition flaring down into right bezel
-                            PathCubic {
-                                x: root.width - root.borderThickness
-                                y: root.animTrayHeight > 0
-                                   ? (root.trayBottom + root.concaveWidth)
-                                   : (root.borderThickness + root.innerRadius)
-                                control1X: root.animTrayHeight > 0
-                                           ? (root.width - root.borderThickness - (root.concaveHeight * 0.5))
-                                           : (root.width - root.borderThickness)
-                                control1Y: root.animTrayHeight > 0
-                                           ? root.trayBottom
-                                           : (root.borderThickness + root.innerRadius)
-                                control2X: root.width - root.borderThickness
-                                control2Y: root.animTrayHeight > 0
-                                           ? (root.trayBottom + (root.concaveWidth * 0.5))
-                                           : (root.borderThickness + root.innerRadius)
-                            }
-
-                            // Right vertical inner border down towards notification panel
-                            PathLine {
-                                x: root.width - root.borderThickness
-                                y: root.animNotifHeight > 0
-                                   ? (root.notifTop - root.concaveWidth)
-                                   : (root.height - root.borderThickness - root.innerRadius)
-                            }
-
-                            // Concave flare flaring left from right border into notification top ceiling
-                            PathCubic {
-                                x: root.animNotifHeight > 0
-                                   ? (root.width - root.borderThickness - root.concaveHeight)
-                                   : (root.width - root.borderThickness)
-                                y: root.animNotifHeight > 0
-                                   ? root.notifTop
-                                   : (root.height - root.borderThickness - root.innerRadius)
-                                control1X: root.width - root.borderThickness
-                                control1Y: root.animNotifHeight > 0
-                                           ? (root.notifTop - (root.concaveWidth * 0.5))
-                                           : (root.height - root.borderThickness - root.innerRadius)
-                                control2X: root.animNotifHeight > 0
-                                           ? (root.width - root.borderThickness - (root.concaveHeight * 0.5))
-                                           : (root.width - root.borderThickness)
-                                control2Y: root.animNotifHeight > 0
-                                           ? root.notifTop
-                                           : (root.height - root.borderThickness - root.innerRadius)
-                            }
-
-                            // Top horizontal ceiling of notification panel
-                            PathLine {
-                                x: root.animNotifHeight > 0
-                                   ? (root.notifLeft + root.topRadius)
-                                   : (root.width - root.borderThickness)
-                                y: root.animNotifHeight > 0
-                                   ? root.notifTop
-                                   : (root.height - root.borderThickness - root.innerRadius)
-                            }
-
-                            // Top-left convex corner (or screen's inner corner when closed)
-                            PathCubic {
-                                x: root.animNotifHeight > 0
-                                   ? root.notifLeft
-                                   : (root.width - root.borderThickness - root.innerRadius)
-                                y: root.animNotifHeight > 0
-                                   ? (root.notifTop + root.topRadius)
-                                   : (root.height - root.borderThickness)
-                                control1X: root.animNotifHeight > 0
-                                           ? (root.notifLeft + (root.topRadius * 0.5))
-                                           : (root.width - root.borderThickness)
-                                control1Y: root.animNotifHeight > 0
-                                           ? root.notifTop
-                                           : (root.height - root.borderThickness - (root.innerRadius * 0.5))
-                                control2X: root.animNotifHeight > 0
-                                           ? root.notifLeft
-                                           : (root.width - root.borderThickness - (root.innerRadius * 0.5))
-                                control2Y: root.animNotifHeight > 0
-                                           ? (root.notifTop + (root.topRadius * 0.5))
-                                           : (root.height - root.borderThickness)
-                            }
-
-                            // Left vertical edge of notification panel
-                            PathLine {
-                                x: root.animNotifHeight > 0
-                                   ? root.notifLeft
-                                   : (root.width - root.borderThickness - root.innerRadius)
-                                y: root.animNotifHeight > 0
-                                   ? (root.height - root.borderThickness - root.concaveHeight)
-                                   : (root.height - root.borderThickness)
-                            }
-
-                            // Bottom-left concave transition flaring into bottom bezel
-                            PathCubic {
-                                x: root.animNotifHeight > 0
-                                   ? (root.notifLeft - root.concaveWidth)
-                                   : (root.width - root.borderThickness - root.innerRadius)
-                                y: root.height - root.borderThickness
-                                control1X: root.animNotifHeight > 0
-                                           ? root.notifLeft
-                                           : (root.width - root.borderThickness - root.innerRadius)
-                                control1Y: root.animNotifHeight > 0
-                                           ? (root.height - root.borderThickness - (root.concaveHeight * 0.5))
-                                           : (root.height - root.borderThickness)
-                                control2X: root.animNotifHeight > 0
-                                           ? (root.notifLeft - (root.concaveWidth * 0.5))
-                                           : (root.width - root.borderThickness - root.innerRadius)
-                                control2Y: root.height - root.borderThickness
-                            }
-
-                            // Bottom horizontal border towards launcher right
-                            PathLine {
-                                x: root.launcherRight
-                                y: root.height - root.borderThickness
-                            }
-
-                            // Bottom-right concave transition flaring into bottom dock
-                            PathCubic {
-                                x: root.launcherRight - root.dockConcaveWidth
-                                y: root.height - root.borderThickness - root.dockConcaveHeight
-                                control1X: root.launcherRight - (root.dockConcaveWidth * 0.5)
-                                control1Y: root.height - root.borderThickness
-                                control2X: root.launcherRight - root.dockConcaveWidth
-                                control2Y: root.height - root.borderThickness - (root.dockConcaveHeight * 0.5)
-                            }
-
-                            // Right vertical edge of bottom dock
-                            PathLine {
-                                x: root.launcherRight - root.dockConcaveWidth
-                                y: root.launcherTop + root.dockTopRadius
-                            }
-
-                            // Top-right convex corner
-                            PathCubic {
-                                x: root.launcherRight - root.dockConcaveWidth - root.dockTopRadius
-                                y: root.launcherTop
-                                control1X: root.launcherRight - root.dockConcaveWidth
-                                control1Y: root.launcherTop + (root.dockTopRadius * 0.5)
-                                control2X: root.launcherRight - root.dockConcaveWidth - (root.dockTopRadius * 0.5)
-                                control2Y: root.launcherTop
-                            }
-
-                            // Top horizontal ceiling of bottom dock
-                            PathLine {
-                                x: root.launcherLeft + root.dockConcaveWidth + root.dockTopRadius
-                                y: root.launcherTop
-                            }
-
-                            // Top-left convex corner
-                            PathCubic {
-                                x: root.launcherLeft + root.dockConcaveWidth
-                                y: root.launcherTop + root.dockTopRadius
-                                control1X: root.launcherLeft + root.dockConcaveWidth + (root.dockTopRadius * 0.5)
-                                control1Y: root.launcherTop
-                                control2X: root.launcherLeft + root.dockConcaveWidth
-                                control2Y: root.launcherTop + (root.dockTopRadius * 0.5)
-                            }
-
-                            // Left vertical edge of bottom dock
-                            PathLine {
-                                x: root.launcherLeft + root.dockConcaveWidth
-                                y: root.height - root.borderThickness - root.dockConcaveHeight
-                            }
-
-                            // Bottom-left concave transition flaring into bottom bezel
-                            PathCubic {
-                                x: root.launcherLeft
-                                y: root.height - root.borderThickness
-                                control1X: root.launcherLeft + root.dockConcaveWidth
-                                control1Y: root.height - root.borderThickness - (root.dockConcaveHeight * 0.5)
-                                control2X: root.launcherLeft + (root.dockConcaveWidth * 0.5)
-                                control2Y: root.height - root.borderThickness
-                            }
-
-                            // Bottom horizontal border to bottom-left inner corner
-                            PathLine {
-                                x: root.borderThickness + root.innerRadius
-                                y: root.height - root.borderThickness
-                            }
-
-                            // Bottom-left inner rounded corner
-                            PathCubic {
-                                x: root.borderThickness
-                                y: root.height - root.borderThickness - root.innerRadius
-                                control1X: root.borderThickness + (root.innerRadius * 0.5)
-                                control1Y: root.height - root.borderThickness
-                                control2X: root.borderThickness
-                                control2Y: root.height - root.borderThickness - (root.innerRadius * 0.5)
-                            }
-
-                            // Line from bottom-left corner up to audioBottom
-                            PathLine {
-                                x: root.borderThickness
-                                y: root.audioBottom
-                            }
-
-                            // Bottom concave transition flaring into left audio panel
-                            PathCubic {
-                                x: root.borderThickness + (root.concaveHeight * (root.animAudioWidth > 0 ? 1 : 0))
-                                y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1X: root.borderThickness
-                                control1Y: root.audioBottom - (root.concaveWidth * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2X: root.borderThickness + (root.concaveHeight * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2Y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Bottom-right convex corner
-                            PathLine {
-                                x: root.audioRight - (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                                y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-                            PathCubic {
-                                x: root.audioRight
-                                y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) - (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1X: root.audioRight - (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1Y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2X: root.audioRight
-                                control2Y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) - (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Right vertical edge of left audio panel
-                            PathLine {
-                                x: root.audioRight
-                                y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Top-right convex corner
-                            PathCubic {
-                                x: root.audioRight - (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                                y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1X: root.audioRight
-                                control1Y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2X: root.audioRight - (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2Y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Top horizontal ceiling of left audio panel
-                            PathLine {
-                                x: root.borderThickness + (root.concaveHeight * (root.animAudioWidth > 0 ? 1 : 0))
-                                y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Top concave transition flaring into left screen bezel
-                            PathCubic {
-                                x: root.borderThickness
-                                y: root.audioTop
-                                control1X: root.borderThickness + (root.concaveHeight * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1Y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2X: root.borderThickness
-                                control2Y: root.audioTop + (root.concaveWidth * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Left vertical inner border continuing to top-left corner
-                            PathLine {
-                                x: root.borderThickness
-                                y: root.borderThickness + root.innerRadius
-                            }
-
-                            // Top-left inner rounded corner
-                            PathCubic {
-                                x: root.borderThickness + root.innerRadius
-                                y: root.borderThickness
-                                control1X: root.borderThickness
-                                control1Y: root.borderThickness + (root.innerRadius * 0.5)
-                                control2X: root.borderThickness + (root.innerRadius * 0.5)
-                                control2Y: root.borderThickness
-                            }
-
-                            // Top horizontal border to notchLeft start
-                            PathLine {
-                                x: root.notchLeft
-                                y: root.borderThickness
-                            }
-                        }
-
-                        // 2. Continuous Inner Desktop 1px Stroke (Seamless single contour)
-                        ShapePath {
-                            fillColor: "transparent"
-                            strokeColor: theme.glassBorderSubtle
-                            strokeWidth: 1
-                            capStyle: ShapePath.RoundCap
-
-                            startX: root.notchLeft
-                            startY: root.borderThickness + 0.5
-
-                            // Top-left smooth concave transition
-                            PathCubic {
-                                x: root.notchLeft + root.concaveWidth + 0.5
-                                y: root.borderThickness + root.concaveHeight
-                                control1X: root.notchLeft + (root.concaveWidth * 0.5)
-                                control1Y: root.borderThickness + 0.5
-                                control2X: root.notchLeft + root.concaveWidth + 0.5
-                                control2Y: root.borderThickness + (root.concaveHeight * 0.5)
-                            }
-
-                            // Left vertical edge
-                            PathLine {
-                                x: root.notchLeft + root.concaveWidth + 0.5
-                                y: root.animNotchHeight - root.bottomRadius
-                            }
-
-                            // Bottom-left smooth convex rounded corner
-                            PathCubic {
-                                x: root.notchLeft + root.concaveWidth + root.bottomRadius
-                                y: root.animNotchHeight - 0.5
-                                control1X: root.notchLeft + root.concaveWidth + 0.5
-                                control1Y: root.animNotchHeight - (root.bottomRadius * 0.5)
-                                control2X: root.notchLeft + root.concaveWidth + (root.bottomRadius * 0.5)
-                                control2Y: root.animNotchHeight - 0.5
-                            }
-
-                            // Bottom horizontal edge
-                            PathLine {
-                                x: root.notchRight - root.concaveWidth - root.bottomRadius
-                                y: root.animNotchHeight - 0.5
-                            }
-
-                            // Bottom-right smooth convex rounded corner
-                            PathCubic {
-                                x: root.notchRight - root.concaveWidth - 0.5
-                                y: root.animNotchHeight - root.bottomRadius
-                                control1X: root.notchRight - root.concaveWidth - (root.bottomRadius * 0.5)
-                                control1Y: root.animNotchHeight - 0.5
-                                control2X: root.notchRight - root.concaveWidth - 0.5
-                                control2Y: root.animNotchHeight - (root.bottomRadius * 0.5)
-                            }
-
-                            // Right vertical edge
-                            PathLine {
-                                x: root.notchRight - root.concaveWidth - 0.5
-                                y: root.borderThickness + root.concaveHeight
-                            }
-
-                            // Top-right smooth concave transition
-                            PathCubic {
-                                x: root.notchRight
-                                y: root.borderThickness + 0.5
-                                control1X: root.notchRight - root.concaveWidth - 0.5
-                                control1Y: root.borderThickness + (root.concaveHeight * 0.5)
-                                control2X: root.notchRight - (root.concaveWidth * 0.5)
-                                control2Y: root.borderThickness + 0.5
-                            }
-
-                            // Top-right inner horizontal line towards tray
-                            PathLine {
-                                x: root.animTrayHeight > 0
-                                   ? (root.trayLeft - root.concaveWidth)
-                                   : (root.width - root.borderThickness - root.innerRadius)
-                                y: root.borderThickness + 0.5
-                            }
-
-                            // Top-right concave transition flaring down into tray left edge
-                            PathCubic {
-                                x: root.animTrayHeight > 0
-                                   ? (root.trayLeft + 0.5)
-                                   : (root.width - root.borderThickness - 0.5)
-                                y: root.animTrayHeight > 0
-                                   ? (root.borderThickness + root.concaveHeight + 0.5)
-                                   : (root.borderThickness + root.innerRadius + 0.5)
-                                control1X: root.animTrayHeight > 0
-                                           ? (root.trayLeft - (root.concaveWidth * 0.5))
-                                           : (root.width - root.borderThickness - (root.innerRadius * 0.5))
-                                control1Y: root.borderThickness + 0.5
-                                control2X: root.animTrayHeight > 0
-                                           ? (root.trayLeft + 0.5)
-                                           : (root.width - root.borderThickness - 0.5)
-                                control2Y: root.animTrayHeight > 0
-                                           ? (root.borderThickness + (root.concaveHeight * 0.5) + 0.5)
-                                           : (root.borderThickness + (root.innerRadius * 0.5) + 0.5)
-                            }
-
-                            // Left vertical edge of tray panel
-                            PathLine {
-                                x: root.animTrayHeight > 0
-                                   ? (root.trayLeft + 0.5)
-                                   : (root.width - root.borderThickness - 0.5)
-                                y: root.animTrayHeight > 0
-                                   ? (root.trayBottom - root.bottomRadius)
-                                   : (root.borderThickness + root.innerRadius + 0.5)
-                            }
-
-                            // Bottom-left convex rounded corner of tray panel
-                            PathCubic {
-                                x: root.animTrayHeight > 0
-                                   ? (root.trayLeft + root.bottomRadius)
-                                   : (root.width - root.borderThickness - 0.5)
-                                y: root.animTrayHeight > 0
-                                   ? (root.trayBottom + 0.5)
-                                   : (root.borderThickness + root.innerRadius + 0.5)
-                                control1X: root.animTrayHeight > 0
-                                           ? (root.trayLeft + 0.5)
-                                           : (root.width - root.borderThickness - 0.5)
-                                control1Y: root.animTrayHeight > 0
-                                           ? (root.trayBottom - (root.bottomRadius * 0.5) + 0.5)
-                                           : (root.borderThickness + root.innerRadius + 0.5)
-                                control2X: root.animTrayHeight > 0
-                                           ? (root.trayLeft + (root.bottomRadius * 0.5))
-                                           : (root.width - root.borderThickness - 0.5)
-                                control2Y: root.animTrayHeight > 0
-                                           ? (root.trayBottom + 0.5)
-                                           : (root.borderThickness + root.innerRadius + 0.5)
-                            }
-
-                            // Bottom horizontal edge of tray panel
-                            PathLine {
-                                x: root.animTrayHeight > 0
-                                   ? (root.width - root.borderThickness - root.concaveHeight - 0.5)
-                                   : (root.width - root.borderThickness - 0.5)
-                                y: root.animTrayHeight > 0
-                                   ? (root.trayBottom + 0.5)
-                                   : (root.borderThickness + root.innerRadius + 0.5)
-                            }
-
-                            // Concave transition flaring down into right bezel
-                            PathCubic {
-                                x: root.width - root.borderThickness - 0.5
-                                y: root.animTrayHeight > 0
-                                   ? (root.trayBottom + root.concaveWidth)
-                                   : (root.borderThickness + root.innerRadius + 0.5)
-                                control1X: root.animTrayHeight > 0
-                                           ? (root.width - root.borderThickness - (root.concaveHeight * 0.5) - 0.5)
-                                           : (root.width - root.borderThickness - 0.5)
-                                control1Y: root.animTrayHeight > 0
-                                           ? (root.trayBottom + 0.5)
-                                           : (root.borderThickness + root.innerRadius + 0.5)
-                                control2X: root.width - root.borderThickness - 0.5
-                                control2Y: root.animTrayHeight > 0
-                                           ? (root.trayBottom + (root.concaveWidth * 0.5))
-                                           : (root.borderThickness + root.innerRadius + 0.5)
-                            }
-
-                            // Right vertical inner border down towards notification panel
-                            PathLine {
-                                x: root.width - root.borderThickness - 0.5
-                                y: root.animNotifHeight > 0
-                                   ? (root.notifTop - root.concaveWidth)
-                                   : (root.height - root.borderThickness - root.innerRadius - 0.5)
-                            }
-
-                            // Concave flare flaring left from right border into notification top ceiling
-                            PathCubic {
-                                x: root.animNotifHeight > 0
-                                   ? (root.width - root.borderThickness - root.concaveHeight - 0.5)
-                                   : (root.width - root.borderThickness - 0.5)
-                                y: root.animNotifHeight > 0
-                                   ? (root.notifTop + 0.5)
-                                   : (root.height - root.borderThickness - root.innerRadius - 0.5)
-                                control1X: root.width - root.borderThickness - 0.5
-                                control1Y: root.animNotifHeight > 0
-                                           ? (root.notifTop - (root.concaveWidth * 0.5))
-                                           : (root.height - root.borderThickness - root.innerRadius - 0.5)
-                                control2X: root.animNotifHeight > 0
-                                           ? (root.width - root.borderThickness - (root.concaveHeight * 0.5) - 0.5)
-                                           : (root.width - root.borderThickness - 0.5)
-                                control2Y: root.animNotifHeight > 0
-                                           ? (root.notifTop + 0.5)
-                                           : (root.height - root.borderThickness - root.innerRadius - 0.5)
-                            }
-
-                            // Top horizontal ceiling of notification panel
-                            PathLine {
-                                x: root.animNotifHeight > 0
-                                   ? (root.notifLeft + root.topRadius)
-                                   : (root.width - root.borderThickness - 0.5)
-                                y: root.animNotifHeight > 0
-                                   ? (root.notifTop + 0.5)
-                                   : (root.height - root.borderThickness - root.innerRadius - 0.5)
-                            }
-
-                            // Top-left convex corner (or screen's inner corner when closed)
-                            PathCubic {
-                                x: root.animNotifHeight > 0
-                                   ? (root.notifLeft + 0.5)
-                                   : (root.width - root.borderThickness - root.innerRadius - 0.5)
-                                y: root.animNotifHeight > 0
-                                   ? (root.notifTop + root.topRadius)
-                                   : (root.height - root.borderThickness - 0.5)
-                                control1X: root.animNotifHeight > 0
-                                           ? (root.notifLeft + (root.topRadius * 0.5))
-                                           : (root.width - root.borderThickness - 0.5)
-                                control1Y: root.animNotifHeight > 0
-                                           ? (root.notifTop + 0.5)
-                                           : (root.height - root.borderThickness - (root.innerRadius * 0.5))
-                                control2X: root.animNotifHeight > 0
-                                           ? (root.notifLeft + 0.5)
-                                           : (root.width - root.borderThickness - (root.innerRadius * 0.5))
-                                control2Y: root.animNotifHeight > 0
-                                           ? (root.notifTop + (root.topRadius * 0.5))
-                                           : (root.height - root.borderThickness - 0.5)
-                            }
-
-                            // Left vertical edge of notification panel
-                            PathLine {
-                                x: root.animNotifHeight > 0
-                                   ? (root.notifLeft + 0.5)
-                                   : (root.width - root.borderThickness - root.innerRadius - 0.5)
-                                y: root.animNotifHeight > 0
-                                   ? (root.height - root.borderThickness - root.concaveHeight)
-                                   : (root.height - root.borderThickness - 0.5)
-                            }
-
-                            // Bottom-left concave transition flaring into bottom bezel
-                            PathCubic {
-                                x: root.animNotifHeight > 0
-                                   ? (root.notifLeft - root.concaveWidth)
-                                   : (root.width - root.borderThickness - root.innerRadius - 0.5)
-                                y: root.height - root.borderThickness - 0.5
-                                control1X: root.animNotifHeight > 0
-                                           ? (root.notifLeft + 0.5)
-                                           : (root.width - root.borderThickness - root.innerRadius - 0.5)
-                                control1Y: root.animNotifHeight > 0
-                                           ? (root.height - root.borderThickness - (root.concaveHeight * 0.5))
-                                           : (root.height - root.borderThickness - 0.5)
-                                control2X: root.animNotifHeight > 0
-                                           ? (root.notifLeft - (root.concaveWidth * 0.5))
-                                           : (root.width - root.borderThickness - root.innerRadius - 0.5)
-                                control2Y: root.height - root.borderThickness - 0.5
-                            }
-
-                            // Bottom horizontal border towards launcher right
-                            PathLine {
-                                x: root.launcherRight
-                                y: root.height - root.borderThickness - 0.5
-                            }
-
-                            // Bottom-right concave transition flaring into bottom dock
-                            PathCubic {
-                                x: root.launcherRight - root.dockConcaveWidth - 0.5
-                                y: root.height - root.borderThickness - root.dockConcaveHeight
-                                control1X: root.launcherRight - (root.dockConcaveWidth * 0.5)
-                                control1Y: root.height - root.borderThickness - 0.5
-                                control2X: root.launcherRight - root.dockConcaveWidth - 0.5
-                                control2Y: root.height - root.borderThickness - (root.dockConcaveHeight * 0.5)
-                            }
-
-                            // Right vertical edge of bottom dock
-                            PathLine {
-                                x: root.launcherRight - root.dockConcaveWidth - 0.5
-                                y: root.launcherTop + root.dockTopRadius
-                            }
-
-                            // Top-right convex corner
-                            PathCubic {
-                                x: root.launcherRight - root.dockConcaveWidth - root.dockTopRadius
-                                y: root.launcherTop + 0.5
-                                control1X: root.launcherRight - root.dockConcaveWidth - 0.5
-                                control1Y: root.launcherTop + (root.dockTopRadius * 0.5)
-                                control2X: root.launcherRight - root.dockConcaveWidth - (root.dockTopRadius * 0.5)
-                                control2Y: root.launcherTop + 0.5
-                            }
-
-                            // Top horizontal ceiling of bottom dock
-                            PathLine {
-                                x: root.launcherLeft + root.dockConcaveWidth + root.dockTopRadius
-                                y: root.launcherTop + 0.5
-                            }
-
-                            // Top-left convex corner
-                            PathCubic {
-                                x: root.launcherLeft + root.dockConcaveWidth + 0.5
-                                y: root.launcherTop + root.dockTopRadius
-                                control1X: root.launcherLeft + root.dockConcaveWidth + (root.dockTopRadius * 0.5)
-                                control1Y: root.launcherTop + 0.5
-                                control2X: root.launcherLeft + root.dockConcaveWidth + 0.5
-                                control2Y: root.launcherTop + (root.dockTopRadius * 0.5)
-                            }
-
-                            // Left vertical edge of bottom dock
-                            PathLine {
-                                x: root.launcherLeft + root.dockConcaveWidth + 0.5
-                                y: root.height - root.borderThickness - root.dockConcaveHeight
-                            }
-
-                            // Bottom-left concave transition flaring into bottom bezel
-                            PathCubic {
-                                x: root.launcherLeft
-                                y: root.height - root.borderThickness - 0.5
-                                control1X: root.launcherLeft + root.dockConcaveWidth + 0.5
-                                control1Y: root.height - root.borderThickness - (root.dockConcaveHeight * 0.5)
-                                control2X: root.launcherLeft + (root.dockConcaveWidth * 0.5)
-                                control2Y: root.height - root.borderThickness - 0.5
-                            }
-
-                            // Bottom horizontal border to bottom-left inner corner
-                            PathLine {
-                                x: root.borderThickness + root.innerRadius + 0.5
-                                y: root.height - root.borderThickness - 0.5
-                            }
-
-                            // Bottom-left inner rounded corner
-                            PathCubic {
-                                x: root.borderThickness + 0.5
-                                y: root.height - root.borderThickness - root.innerRadius - 0.5
-                                control1X: root.borderThickness + (root.innerRadius * 0.5)
-                                control1Y: root.height - root.borderThickness - 0.5
-                                control2X: root.borderThickness + 0.5
-                                control2Y: root.height - root.borderThickness - (root.innerRadius * 0.5)
-                            }
-
-                            // Line from bottom-left corner up to audioBottom
-                            PathLine {
-                                x: root.borderThickness + 0.5
-                                y: root.audioBottom
-                            }
-
-                            // Bottom concave transition
-                            PathCubic {
-                                x: root.borderThickness + (root.concaveHeight * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                                y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1X: root.borderThickness + 0.5
-                                control1Y: root.audioBottom - (root.concaveWidth * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2X: root.borderThickness + (root.concaveHeight * 0.5 * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                                control2Y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Bottom horizontal line towards audioRight
-                            PathLine {
-                                x: root.audioRight - (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                                y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) - 0.5
-                            }
-
-                            // Bottom-right convex corner
-                            PathCubic {
-                                x: root.audioRight + 0.5
-                                y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) - (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1X: root.audioRight - (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control1Y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) - 0.5
-                                control2X: root.audioRight + 0.5
-                                control2Y: root.audioBottom - (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) - (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Right vertical edge of left audio panel
-                            PathLine {
-                                x: root.audioRight + 0.5
-                                y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Top-right convex corner
-                            PathCubic {
-                                x: root.audioRight - (root.bottomRadius * (root.animAudioWidth > 0 ? 1 : 0))
-                                y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                                control1X: root.audioRight + 0.5
-                                control1Y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2X: root.audioRight - (root.bottomRadius * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                                control2Y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                            }
-
-                            // Top horizontal ceiling of left audio panel
-                            PathLine {
-                                x: root.borderThickness + (root.concaveHeight * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                                y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                            }
-
-                            // Top concave transition
-                            PathCubic {
-                                x: root.borderThickness + 0.5
-                                y: root.audioTop
-                                control1X: root.borderThickness + (root.concaveHeight * 0.5 * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                                control1Y: root.audioTop + (root.concaveWidth * (root.animAudioWidth > 0 ? 1 : 0)) + 0.5
-                                control2X: root.borderThickness + 0.5
-                                control2Y: root.audioTop + (root.concaveWidth * 0.5 * (root.animAudioWidth > 0 ? 1 : 0))
-                            }
-
-                            // Left vertical inner border
-                            PathLine {
-                                x: root.borderThickness + 0.5
-                                y: root.borderThickness + root.innerRadius + 0.5
-                            }
-
-                            // Top-left inner rounded corner
-                            PathCubic {
-                                x: root.borderThickness + root.innerRadius + 0.5
-                                y: root.borderThickness + 0.5
-                                control1X: root.borderThickness + 0.5
-                                control1Y: root.borderThickness + (root.innerRadius * 0.5)
-                                control2X: root.borderThickness + (root.innerRadius * 0.5)
-                                control2Y: root.borderThickness + 0.5
-                            }
-
-                            // Top-left inner horizontal line to notchLeft
-                            PathLine {
-                                x: root.notchLeft
-                                y: root.borderThickness + 0.5
-                            }
-                        }
+                        open: shell.isSpotlightOpen
+                        onCloseRequested: shell.closeSpotlight()
+                        z: 160
                     }
 
-                    // Interactive Top Hover Trigger (Restrito à geometria da notch fechada)
-                    Item {
-                        id: notchTopTrigger
-                        x: root.notchLeft
-                        y: 0
-                        width: root.animNotchWidth
-                        height: root.animNotchHeight
-                        visible: shell.activeMode === "none" && !shell.isLauncherOpen
-
-                        HoverHandler {
-                            id: topHoverHandler
-                            onHoveredChanged: {
-                                if (hovered) {
-                                    if (!shell.preventAutoOpenSettings && shell.activeMode === "none" && !shell.isLauncherOpen) {
-                                        shell.openLauncherTab("home")
-                                    }
-                                } else {
-                                    shell.preventAutoOpenSettings = false
-                                }
-                            }
-                        }
+                    // Transparent Dismiss Overlay when Floating Chat is expanded
+                    MouseArea {
+                        id: chatDismissOverlay
+                        anchors.fill: parent
+                        visible: shell.isChatOpen
+                        z: 175
+                        onClicked: shell.closeChat()
                     }
 
-                    // Interactive Notch Container
+                    // Transparent Dismiss Overlay when Floating Launcher is expanded
+                    MouseArea {
+                        id: launcherDismissOverlay
+                        anchors.fill: parent
+                        visible: shell.isLauncherOpen
+                        z: 95
+                        onClicked: shell.closeLauncher()
+                    }
+
+                    // Notification Center & Floating Toast
+                    NotificationCenter {
+                        id: notifCenter
+                        anchors.fill: parent
+                        notifications: globalNotifications
+                        open: shell.isNotifOpen
+                        onCloseRequested: shell.closeNotification()
+                        z: 140
+                    }
+
+                    // Centered Confirmation Dialog Modal (Power / Reboot / Logout actions)
+                    ConfirmDialog {
+                        id: confirmDialog
+                        anchors.fill: parent
+                        open: shell.isConfirmOpen
+                        title: shell.confirmTitle
+                        description: shell.confirmDesc
+                        icon: shell.confirmIcon
+                        onConfirm: () => shell.acceptConfirm()
+                        onCancel: () => shell.cancelConfirm()
+                        z: 200
+                    }
+
+                    // Interactive Dynamic Island Top Bar Container (Floating Pill / Expanded Floating Launcher)
                     Item {
                         id: notchContainer
                         x: root.notchLeft
-                        y: 0
+                        y: theme.islandMargin
                         width: root.animNotchWidth
                         height: root.animNotchHeight
+                        visible: !shell.isFullscreenActive
+                        z: 100
+
+                        LiquidGlass {
+                            anchors.fill: parent
+                            radius: shell.isLauncherOpen ? 24 : (root.animNotchHeight / 2)
+                            fillColor: shell.isLauncherOpen ? theme.glassFillDark : theme.glassFill
+                            shadowEnabled: true
+
+                            Behavior on radius {
+                                NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+                            }
+                        }
+
+                        // Relógio / Barra Padrão (visível quando Launcher FECHADO)
+                        DefaultBarView {
+                            id: defaultBarView
+                            anchors.fill: parent
+                            clip: true
+                            opacity: shell.isLauncherOpen ? 0.0 : 1.0
+                            visible: opacity > 0.001
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                            }
+
+                            gaming: globalGaming
+                            notifications: globalNotifications
+                            userProfile: globalUserProfile
+
+                            activateLauncher: () => shell.toggleLauncher()
+                            activateWorkspace: workspaceId => shell.activateWorkspace(workspaceId)
+                            toggleNotifications: () => shell.toggleNotifications()
+                            toggleSettings: () => shell.toggleLauncher()
+                        }
+
+                        // Launcher Flutuante Expandido (visível quando Launcher ABERTO)
+                        LauncherBarView {
+                            id: launcherBarView
+                            anchors.fill: parent
+                            clip: true
+                            opacity: shell.isLauncherOpen ? 1.0 : 0.0
+                            visible: opacity > 0.001
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                            }
+
+                            activeCategory: shell.activeLauncherTab
+                            network: globalNetwork
+                            bluetooth: globalBluetooth
+                            audio: globalAudio
+                            gaming: globalGaming
+                            wallpaperEngine: globalWallpaper
+                            userProfile: globalUserProfile
+                            appearance: globalAppearance
+                            lockScreen: () => shell.lockScreen()
+                            goBack: () => shell.closeLauncher()
+                            requestConfirm: (title, desc, action, icon) => shell.requestConfirm(title, desc, action, icon)
+                        }
+
+                        // Dwell Timer de 250ms para acionamento suave no hover
+                        Timer {
+                            id: notchHoverDwellTimer
+                            interval: 250
+                            repeat: false
+                            onTriggered: {
+                                if (notchHover.hovered && !shell.isLauncherOpen && !shell.isFullscreenActive) {
+                                    shell.openLauncherTab("home")
+                                }
+                            }
+                        }
 
                         HoverHandler {
                             id: notchHover
+                            enabled: !shell.isLauncherOpen
                             onHoveredChanged: {
                                 if (hovered) {
-                                    launcherExitTimer.stop()
+                                    notchHoverDwellTimer.restart()
                                 } else {
-                                    if (shell.activeMode === "launcher" || shell.activeMode === "settings") {
-                                        launcherExitTimer.restart()
-                                    }
-                                }
-                            }
-                        }
-
-                        Timer {
-                            id: launcherExitTimer
-                            interval: 280
-                            repeat: false
-                            onTriggered: {
-                                if (!notchHover.hovered && !topHoverHandler.hovered) {
-                                    if (shell.activeMode === "launcher" || shell.activeMode === "settings") {
-                                        shell.closeActiveMode(false)
-                                    }
-                                }
-                            }
-                        }
-
-                        Item {
-                            id: viewsContainer
-                            anchors.fill: parent
-                            clip: true
-
-                            // View 0: Default Bar View (Clock & Date)
-                            DefaultBarView {
-                                id: defaultBarView
-                                anchors.fill: parent
-                                clip: true
-                                visible: opacity > 0.001
-                                opacity: shell.activeMode === "none" ? 1.0 : 0.0
-
-                                gaming: globalGaming
-                                notifications: globalNotifications
-                                userProfile: globalUserProfile
-
-                                activateLauncher: () => shell.toggleLauncher()
-                                activateWorkspace: workspaceId => shell.activateWorkspace(workspaceId)
-                                toggleNotifications: () => shell.toggleMode("notifications")
-                                toggleSettings: () => shell.toggleLauncherBar()
-
-                                Behavior on opacity {
-                                    NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                }
-                            }
-
-                            // View 7: Bulldoze Wallpaper Handler View (Full Notch Grid & Inspector)
-                            WallpaperBarView {
-                                anchors.fill: parent
-                                visible: opacity > 0.001
-                                opacity: shell.activeMode === "wallpaper" ? 1.0 : 0.0
-                                wallpaperEngine: globalWallpaper
-                                goBack: () => shell.closeActiveMode()
-
-                                Behavior on opacity {
-                                    NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                }
-                            }
-
-                            // View 8: Advanced Gaming Settings Notch View
-                            GamingSettingsBarView {
-                                anchors.fill: parent
-                                visible: opacity > 0.001
-                                opacity: shell.activeMode === "gaming-settings" ? 1.0 : 0.0
-                                gaming: globalGaming
-                                goBack: () => shell.closeActiveMode()
-
-                                Behavior on opacity {
-                                    NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                }
-                            }
-
-                            // View 9: Central Launcher View (WiFi + Bluetooth + Som + Wallpapers + Gaming)
-                            LauncherBarView {
-                                id: launcherBarView
-                                anchors.fill: parent
-                                visible: opacity > 0.001
-                                opacity: (shell.activeMode === "launcher" || shell.activeMode === "settings") ? 1.0 : 0.0
-                                activeCategory: shell.activeLauncherTab
-                                network: globalNetwork
-                                bluetooth: globalBluetooth
-                                audio: globalAudio
-                                gaming: globalGaming
-                                wallpaperEngine: globalWallpaper
-                                userProfile: globalUserProfile
-                                lockScreen: () => shell.lockScreen()
-                                goBack: () => shell.closeActiveMode(true)
-
-                                Behavior on opacity {
-                                    NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
+                                    notchHoverDwellTimer.stop()
                                 }
                             }
                         }
                     }
 
-                    // Dismiss overlay for bottom launcher
-                    MouseArea {
-                        id: fullscreenOverlay
-                        anchors.fill: parent
-                        visible: shell.isLauncherOpen
-                        z: 50
-                        onClicked: shell.isLauncherOpen = false
-                    }
-
-                    // Interactive Bottom Launcher / Workspace Container
+                    // Interactive Top-Right System Tray Container (Floating Pill)
                     Item {
-                        id: bottomLauncherContainer
-                        x: root.launcherLeft
-                        y: root.launcherTop
-                        width: root.animLauncherWidth
-                        height: root.animLauncherHeight + root.borderThickness
-                        clip: true
-                        visible: shell.isLauncherOpen || shell.isWorkspaceOpen || root.animLauncherHeight > 0
-                        focus: shell.isLauncherOpen
-                        z: 100
+                        id: topTrayContainer
+                        x: root.trayLeft
+                        y: root.trayTop
+                        width: root.animTrayWidth
+                        height: root.animTrayHeight
+                        clip: false
+                        visible: !shell.isFullscreenActive && !shell.isLauncherOpen
+                        z: 90
 
-                        BottomLauncher {
+                        LiquidGlass {
                             anchors.fill: parent
-                            visible: shell.isLauncherOpen
-                            open: shell.isLauncherOpen
-                            closeLauncher: () => shell.isLauncherOpen = false
+                            radius: root.animTrayHeight / 2
+                            fillColor: theme.glassFillDark
+                            shadowEnabled: true
                         }
 
-                        // Minimalist Bottom Workspace View
-                        Item {
-                            id: bottomWorkspaceView
-                            anchors {
-                                top: parent.top
-                                left: parent.left
-                                right: parent.right
-                                bottom: parent.bottom
-                                bottomMargin: root.borderThickness
-                            }
-                            visible: !shell.isLauncherOpen && (shell.isWorkspaceOpen || root.animLauncherHeight > 0)
-                            opacity: (!shell.isLauncherOpen && shell.isWorkspaceOpen) ? 1.0 : 0.0
-
-                            Behavior on opacity {
-                                NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                            }
-
-                            HoverHandler {
-                                id: bottomWorkspaceHover
-                                onHoveredChanged: {
-                                    if (hovered) {
-                                        shell.workspaceBarTimer.stop()
-                                    } else {
-                                        if (shell.isWorkspaceOpen) {
-                                            shell.closeWorkspaceBar()
-                                        }
-                                    }
-                                }
-                            }
-
-                            WorkspacePills {
-                                id: bottomWorkspacePills
-                                anchors.centerIn: parent
-                                activateWorkspace: workspaceId => {
-                                    shell.activateWorkspace(workspaceId)
-                                    if (!bottomWorkspaceHover.hovered) {
-                                        shell.closeWorkspaceBar()
-                                    }
-                                }
+                        TrayBarView {
+                            id: topTrayView
+                            anchors.centerIn: parent
+                            notifications: globalNotifications
+                            toggleNotifications: () => shell.toggleNotifications()
+                            onIsAnyMenuOpenChanged: {
+                                shell.isTrayMenuOpen = isAnyMenuOpen
                             }
                         }
                     }
 
-                    // Bottom Center Workspace Trigger Hot Zone (Screen Bezel)
-                    Item {
-                        id: workspaceBottomTrigger
-                        x: Math.round((root.width - Math.max(240, root.workspaceTargetWidth)) / 2)
-                        y: root.height - root.borderThickness - 16
-                        width: Math.max(240, root.workspaceTargetWidth)
-                        height: root.borderThickness + 16
-                        visible: !shell.isWorkspaceOpen && !shell.isLauncherOpen
-
-                        HoverHandler {
-                            onHoveredChanged: {
-                                if (hovered && !shell.isLauncherOpen) {
-                                    shell.showWorkspaceBar(0)
-                                }
-                            }
-                        }
-                    }
-
-                    // Interactive Left Audio Bar Container (integrated with left border)
+                    // Interactive Left Audio Bar Container (Floating Capsule)
                     Item {
                         id: leftAudioBarContainer
-                        x: 0
+                        x: root.audioLeft
                         y: root.audioTop
-                        width: root.animAudioWidth + root.borderThickness
+                        width: root.animAudioWidth
                         height: root.animAudioHeight
-                        clip: true
+                        clip: false
                         visible: shell.isAudioBarOpen || root.animAudioWidth > 0
+                        z: 80
+
+                        LiquidGlass {
+                            anchors.fill: parent
+                            radius: root.animAudioWidth / 2
+                            fillColor: theme.glassFillDark
+                            shadowEnabled: true
+                        }
 
                         HoverHandler {
                             id: sideBarHover
@@ -1751,12 +851,7 @@ ShellRoot {
                         }
 
                         AudioBarView {
-                            anchors {
-                                left: parent.left
-                                leftMargin: root.borderThickness
-                                top: parent.top
-                                bottom: parent.bottom
-                            }
+                            anchors.fill: parent
                             width: 48
                             audio: globalAudio
                             openSettings: () => {
@@ -1767,113 +862,138 @@ ShellRoot {
                         }
                     }
 
-                    // Interactive Bottom-Right Notification Container
+                    // Interactive Bottom Workspace & Chat Container (Dynamic Island Morphing)
                     Item {
-                        id: bottomNotifContainer
-                        x: root.notifLeft
-                        y: root.notifTop
-                        width: root.animNotifWidth + root.borderThickness
-                        height: root.animNotifHeight + root.borderThickness
-                        clip: true
-                        visible: shell.isNotifOpen || root.animNotifHeight > 0
+                        id: bottomLauncherContainer
+                        x: root.launcherLeft
+                        y: root.launcherTop
+                        width: root.animLauncherWidth
+                        height: root.animLauncherHeight
+                        clip: false
+                        visible: shell.isWorkspaceOpen || shell.isChatOpen || root.animLauncherHeight > 0
+                        z: shell.isChatOpen ? 180 : 70
 
-                        HoverHandler {
-                            id: bottomNotifHover
-                            onHoveredChanged: {
-                                if (hovered) {
-                                    shell.notifDismissTimer.stop()
-                                    if (globalNotifications.count > 1) {
-                                        shell.notifExpandTimer.restart()
+                        LiquidGlass {
+                            anchors.fill: parent
+                            radius: shell.isChatOpen ? theme.radiusIsland : ((root.animLauncherHeight <= 48) ? (root.animLauncherHeight / 2) : theme.radiusIsland)
+                            fillColor: theme.glassFillDark
+                            shadowEnabled: true
+
+                            Behavior on radius {
+                                NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+                            }
+                        }
+
+                        // Minimalist Bottom Workspace View (visível quando Chat FECHADO)
+                        Item {
+                            id: bottomWorkspaceView
+                            anchors.fill: parent
+                            clip: true
+                            visible: opacity > 0.001
+                            opacity: (!shell.isChatOpen && (shell.isWorkspaceOpen || root.animLauncherHeight > 0)) ? 1.0 : 0.0
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
+                            }
+
+                            HoverHandler {
+                                id: bottomWorkspaceHover
+                                enabled: !shell.isChatOpen
+                                onHoveredChanged: {
+                                    if (hovered) {
+                                        shell.workspaceBarTimer.stop()
+                                    } else {
+                                        if (shell.isWorkspaceOpen) {
+                                            shell.closeWorkspaceBar()
+                                        }
                                     }
-                                } else {
-                                    shell.closeNotification()
+                                }
+                            }
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: theme.spacingSm
+
+                                WorkspacePills {
+                                    id: bottomWorkspacePills
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    activateWorkspace: workspaceId => {
+                                        shell.activateWorkspace(workspaceId)
+                                        if (!bottomWorkspaceHover.hovered) {
+                                            shell.closeWorkspaceBar()
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 1
+                                    height: 12
+                                    color: theme.glassBorderSubtle
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Rectangle {
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: aiBtnMouse.containsMouse ? theme.hoverFill : "transparent"
+                                    scale: aiBtnMouse.pressed ? 0.90 : (aiBtnMouse.containsMouse ? 1.15 : 1.0)
+
+                                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack } }
+                                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰚩"
+                                        font.pixelSize: 12
+                                        color: aiBtnMouse.containsMouse ? theme.textStrong : theme.textMuted
+                                    }
+
+                                    MouseArea {
+                                        id: aiBtnMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: shell.toggleChat()
+                                    }
                                 }
                             }
                         }
 
-                        NotificationBarView {
-                            anchors {
-                                fill: parent
-                                topMargin: 6
-                                bottomMargin: root.borderThickness + 4
-                                leftMargin: 12
-                                rightMargin: root.borderThickness + 6
+                        // Expanded Bulldoze AI Chat Panel (visível quando Chat ABERTO)
+                        ChatPanel {
+                            id: chatPanel
+                            anchors.fill: parent
+                            clip: true
+                            theme: theme
+                            open: shell.isChatOpen
+                            active: modelData === Quickshell.screens[0]
+                            activateWorkspace: workspaceId => shell.activateWorkspace(workspaceId)
+                            onCloseRequested: shell.closeChat()
+                            showBackground: false
+                            visible: opacity > 0.001
+                            opacity: shell.isChatOpen ? 1.0 : 0.0
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
                             }
-                            notifications: globalNotifications
-                            isExpanded: shell.isNotifExpanded
-                            dismissAll: () => globalNotifications.dismissAll()
-                            dismissOne: notif => globalNotifications.dismiss(notif)
                         }
                     }
 
-                    // Bottom-Right Corner Trigger Hot Zone
+                    // Bottom Center Workspace Trigger Hot Zone
                     Item {
-                        id: notifCornerTrigger
-                        x: root.width - root.borderThickness - 48
-                        y: root.height - root.borderThickness - 48
-                        width: root.borderThickness + 48
-                        height: root.borderThickness + 48
-                        visible: !shell.isNotifOpen
+                        id: workspaceBottomTrigger
+                        x: Math.round((root.width - Math.max(240, root.workspaceTargetWidth)) / 2)
+                        y: root.height - theme.islandMargin - 28
+                        width: Math.max(240, root.workspaceTargetWidth)
+                        height: 28 + theme.islandMargin
+                        visible: !shell.isWorkspaceOpen && !shell.isLauncherOpen && !shell.isConfirmOpen && !shell.isChatOpen
 
                         HoverHandler {
                             onHoveredChanged: {
-                                if (hovered) {
-                                    shell.showNotificationCorner()
-                                }
-                            }
-                        }
-                    }
-
-                    // Interactive Top-Right System Tray Container
-                    Item {
-                        id: topTrayContainer
-                        x: root.trayLeft
-                        y: 0
-                        width: root.animTrayWidth + root.borderThickness
-                        height: root.animTrayHeight + root.borderThickness
-                        clip: true
-                        visible: (shell.isTrayOpen || root.animTrayHeight > 0) && shell.trayItemCount > 0
-
-                        HoverHandler {
-                            id: topTrayHover
-                            onHoveredChanged: {
-                                if (!hovered && !shell.isTrayMenuOpen) {
-                                    shell.closeTrayBar()
-                                }
-                            }
-                        }
-
-                        TrayBarView {
-                            id: topTrayView
-                            anchors {
-                                fill: parent
-                                topMargin: root.borderThickness
-                                bottomMargin: 0
-                                leftMargin: 0
-                                rightMargin: root.borderThickness
-                            }
-                            onIsAnyMenuOpenChanged: {
-                                shell.isTrayMenuOpen = isAnyMenuOpen
-                                if (!isAnyMenuOpen && !topTrayHover.hovered) {
-                                    shell.closeTrayBar()
-                                }
-                            }
-                        }
-                    }
-
-                    // Top-Right Corner Trigger Hot Zone (Screen Bezel)
-                    Item {
-                        id: trayCornerTrigger
-                        x: root.width - root.borderThickness - 48
-                        y: 0
-                        width: root.borderThickness + 48
-                        height: root.borderThickness + 48
-                        visible: !shell.isTrayOpen && shell.trayItemCount > 0 && !shell.isLauncherOpen
-
-                        HoverHandler {
-                            onHoveredChanged: {
-                                if (hovered && !shell.isLauncherOpen && shell.trayItemCount > 0) {
-                                    shell.showTrayBar()
+                                if (hovered && !shell.isLauncherOpen && !shell.isChatOpen) {
+                                    shell.showWorkspaceBar(0)
                                 }
                             }
                         }
@@ -1886,10 +1006,4 @@ ShellRoot {
     LockScreen {
         id: globalLockScreen
     }
-
-    NotificationCenter {
-        notifications: globalNotifications
-    }
 }
-
-
