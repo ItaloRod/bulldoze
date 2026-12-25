@@ -2,7 +2,7 @@
 set -e
 
 # =========================================================
-# Bulldoze 3.0 — QuickShell Greeter Installer for Greetd
+# Bulldoze 3.6 — QuickShell Greeter Installer for Greetd
 # =========================================================
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,21 +16,25 @@ if ! getent group greeter >/dev/null; then
     exit 1
 fi
 
-# 1. Cria diretório de destino
-sudo install -d -o root -g greeter -m 0750 "$TARGET_DIR" "$TARGET_DIR/components" "$TARGET_DIR/modules" "$TARGET_DIR/scripts"
-
-# 2. Copia arquivos necessários do QuickShell
-for file in greeter.qml components/Greeter.qml components/Theme.qml modules/UserProfile.qml scripts/greetd-client.py scripts/write-config.py scripts/sync-profile.py; do
+# Validate the complete standalone greeter before changing the installation.
+files=(
+    greeter.qml
+    components/Greeter.qml
+    components/SessionCard.qml
+    components/ActionButton.qml
+    components/LiquidGlass.qml
+    components/Theme.qml
+    scripts/greetd-client.py
+)
+for file in "${files[@]}"; do
     [ -f "$SRC_DIR/$file" ] || { echo "Arquivo necessário ausente: $file" >&2; exit 1; }
 done
+
+sudo install -d -o root -g greeter -m 0750 "$TARGET_DIR" "$TARGET_DIR/components" "$TARGET_DIR/scripts"
+for file in "${files[@]}"; do
+    sudo install -o root -g greeter -m 0640 "$SRC_DIR/$file" "$TARGET_DIR/$file"
+done
 sudo install -o root -g greeter -m 0640 "$SRC_DIR/greeter.qml" "$TARGET_DIR/shell.qml"
-sudo install -o root -g greeter -m 0640 "$SRC_DIR/greeter.qml" "$TARGET_DIR/greeter.qml"
-sudo install -o root -g greeter -m 0640 "$SRC_DIR/components/Greeter.qml" "$TARGET_DIR/components/Greeter.qml"
-sudo install -o root -g greeter -m 0640 "$SRC_DIR/components/Theme.qml" "$TARGET_DIR/components/Theme.qml"
-sudo install -o root -g greeter -m 0640 "$SRC_DIR/modules/UserProfile.qml" "$TARGET_DIR/modules/UserProfile.qml"
-sudo install -o root -g greeter -m 0640 "$SRC_DIR/scripts/greetd-client.py" "$TARGET_DIR/scripts/greetd-client.py"
-sudo install -o root -g greeter -m 0640 "$SRC_DIR/scripts/write-config.py" "$TARGET_DIR/scripts/write-config.py"
-sudo install -o root -g greeter -m 0640 "$SRC_DIR/scripts/sync-profile.py" "$TARGET_DIR/scripts/sync-profile.py"
 
 # 3. Ajusta permissões para leitura pelo usuário 'greeter'
 # 3.1 Permite ao greeter ler a imagem de fundo, sem assumir um usuário local.

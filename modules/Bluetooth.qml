@@ -1,11 +1,12 @@
 import QtQuick
-import Quickshell.Bluetooth
+import Quickshell.Bluetooth as BlueZ
 import Quickshell.Io
 
 QtObject {
     id: root
 
-    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property var controller: BlueZ.Bluetooth
+    readonly property BlueZ.BluetoothAdapter adapter: controller.defaultAdapter
     readonly property bool available: adapter !== null
     readonly property bool enabled: Boolean(adapter && adapter.enabled)
     property var connectedDevices: []
@@ -38,48 +39,44 @@ QtObject {
         return ""
     }
 
+    property string actionTarget: ""
+    property string actionType: ""
+    property string scanError: ""
+
+    function dismissNotice() {
+        if (isConnecting) return
+        actionTarget = ""
+        actionType = ""
+        lastError = ""
+    }
+
     function toggle() {
-        if (available && adapter) {
-            adapter.enabled = !adapter.enabled
+        if (adapter && !isConnecting) adapter.enabled = !adapter.enabled
+    }
+
+    onEnabledChanged: refresh()
+
+    function runAction(kind, mac) {
+        if (!enabled || !mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac) || isConnecting) return
+        actionTarget = mac
+        actionType = kind
+        lastError = ""
+        isConnecting = true
+        if (kind === "pair") {
+            actionProc.exec(["sh", "-c", 'bluetoothctl pairable on && bluetoothctl pair "$1" && bluetoothctl trust "$1" && bluetoothctl connect "$1"', "_", mac])
         } else {
-            actionProc.command = ["bluetoothctl", "power", enabled ? "off" : "on"]
-            actionProc.running = true
+            actionProc.exec(["bluetoothctl", kind, mac])
         }
-        refresh()
     }
 
-    function connectDevice(mac) {
-        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac) || root.isConnecting) return
-        root.isConnecting = true
-        root.lastError = ""
-        actionProc.command = ["bluetoothctl", "connect", mac]
-        actionProc.running = true
-    }
-
-    function disconnectDevice(mac) {
-        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac) || root.isConnecting) return
-        root.isConnecting = true
-        root.lastError = ""
-        actionProc.command = ["bluetoothctl", "disconnect", mac]
-        actionProc.running = true
-    }
-
-    function pairDevice(mac) {
-        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac) || root.isConnecting) return
-        root.isConnecting = true
-        root.lastError = ""
-        actionProc.command = ["sh", "-c", "bluetoothctl pairable on; bluetoothctl pair \"$1\" && bluetoothctl trust \"$1\" && bluetoothctl connect \"$1\"", "_", mac]
-        actionProc.running = true
-    }
-
-    function removeDevice(mac) {
-        if (!mac || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac)) return
-        actionProc.command = ["bluetoothctl", "remove", mac]
-        actionProc.running = true
-    }
+    function connectDevice(mac) { runAction("connect", mac) }
+    function disconnectDevice(mac) { runAction("disconnect", mac) }
+    function pairDevice(mac) { runAction("pair", mac) }
+    function removeDevice(mac) { runAction("remove", mac) }
 
     function startScan() {
-        if (root.isScanning) return
+        if (!enabled || isScanning || isConnecting) return
+        scanError = ""
         root.isScanning = true
         root.discoveredDevices = []
         scanProc.buffer = ""
@@ -99,8 +96,12 @@ QtObject {
 
     function refresh() {
         if (enabled && !btProc.running) {
+            btProc.buffer = ""
             btProc.running = true
         } else if (!enabled) {
+            dismissNotice()
+            scanError = ""
+            discoveredDevices = []
             connectedDevices = []
             pairedDevices = []
             knownDevices = {}
@@ -109,7 +110,6 @@ QtObject {
     }
 
     property var notifProc: Process {
-        id: notifProc
     }
 
     property var timer: Timer {
@@ -134,7 +134,7 @@ QtObject {
         }
 
         onExited: (code, status) => {
-            if (code !== 0) return
+            if (code !== 0 || !root.enabled) return
             
             const raw = btProc.buffer.replace(/\u001b\[[0-9;]*[a-zA-Z]/g, "").trim()
             btProc.buffer = ""
@@ -201,24 +201,22 @@ QtObject {
 
             root.knownDevices = currentMap
             root.connectedDevices = currentNames
-            root.pairedDevices = pList
+            if (JSON.stringify(root.pairedDevices) !== JSON.stringify(pList)) root.pairedDevices = pList
         }
     }
 
     // Device Action Process
     property var actionProc: Process {
-        id: actionProc
-        property string buffer: ""
-        stdout: SplitParser { onRead: data => { actionProc.buffer += data + "\n" } }
-        stderr: SplitParser { onRead: data => { actionProc.buffer += data + "\n" } }
-        onExited: (code, status) => {
+        onExited: code => {
             root.isConnecting = false
             if (code !== 0) {
-                root.lastError = actionProc.buffer.trim()
+                root.lastError = root.actionType === "pair" ? "Não foi possível parear o dispositivo."
+                    : root.actionType === "remove" ? "Não foi possível remover o dispositivo."
+                    : root.actionType === "disconnect" ? "Não foi possível desconectar o dispositivo."
+                    : "Não foi possível conectar ao dispositivo."
             } else {
-                root.lastError = ""
+                root.dismissNotice()
             }
-            actionProc.buffer = ""
             root.refresh()
         }
     }
@@ -271,11 +269,12 @@ QtObject {
                         }
                     }
                 }
-                root.discoveredDevices = currentDiscovered
+                if (JSON.stringify(root.discoveredDevices) !== JSON.stringify(currentDiscovered)) root.discoveredDevices = currentDiscovered
             }
         }
 
         onExited: (code, status) => {
+            if (code !== 0 && root.isScanning && root.enabled) root.scanError = "Não foi possível buscar dispositivos."
             root.isScanning = false
         }
     }

@@ -6,6 +6,7 @@ import "."
 
 Item {
     id: root
+    property bool reduceMotion: false
     required property var theme
     property bool open: false
     property bool active: true
@@ -933,7 +934,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     scale: newChatMouse.pressed ? 0.92 : (newChatMouse.containsMouse ? 1.05 : 1.0)
 
-                    Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: Easing.OutBack } }
+                    Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack } }
                     Behavior on color { ColorAnimation { duration: root.theme.animDurationFast } }
 
                     Row {
@@ -1264,7 +1265,7 @@ Item {
                                         opacity: root.dotsPhase === index ? 1.0 : 0.3
                                         scale: root.dotsPhase === index ? 1.2 : 0.85
                                         Behavior on opacity { NumberAnimation { duration: 220 } }
-                                        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+                                        Behavior on scale { NumberAnimation { duration: 220; easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack } }
                                     }
                                 }
                             }
@@ -1677,7 +1678,7 @@ Item {
 
                 Behavior on color { ColorAnimation { duration: root.theme.animDurationFast } }
                 Behavior on border.color { ColorAnimation { duration: root.theme.animDurationFast } }
-                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: Easing.OutBack } }
+                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack } }
 
                 Text {
                     id: micIcon
@@ -1741,7 +1742,7 @@ Item {
 
                 Behavior on color { ColorAnimation { duration: root.theme.animDurationFast } }
                 Behavior on border.color { ColorAnimation { duration: root.theme.animDurationFast } }
-                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: Easing.OutBack } }
+                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack } }
 
                 Text {
                     id: actionIcon
@@ -1799,7 +1800,7 @@ Item {
                     : (root.speakMode ? root.theme.accent : root.theme.glassBorderSubtle)
                 scale: speakModeMouse.pressed ? 0.94 : (speakModeMouse.containsMouse ? 1.04 : 1.0)
 
-                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: Easing.OutBack } }
+                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack } }
                 Behavior on color { ColorAnimation { duration: root.theme.animDurationFast } }
 
                 Row {
@@ -1848,7 +1849,7 @@ Item {
                 border.color: voicePickerMouse.containsMouse ? root.theme.glassBorderStrong : root.theme.glassBorderSubtle
                 scale: voicePickerMouse.pressed ? 0.94 : (voicePickerMouse.containsMouse ? 1.04 : 1.0)
 
-                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: Easing.OutBack } }
+                Behavior on scale { NumberAnimation { duration: root.theme.animDurationFast; easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack } }
                 Behavior on color { ColorAnimation { duration: root.theme.animDurationFast } }
 
                 Row {

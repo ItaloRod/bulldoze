@@ -6,6 +6,7 @@ Item {
     id: root
 
     property var goBack
+    property bool reduceMotion: false
     property var gaming
 
     readonly property var game: gaming
@@ -58,7 +59,7 @@ Item {
         Behavior on scale {
             NumberAnimation {
                 duration: theme.animDurationFast
-                easing.type: Easing.OutBack
+                easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack
                 easing.overshoot: theme.buttonOvershoot
             }
         }

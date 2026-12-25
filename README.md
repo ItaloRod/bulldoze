@@ -1,4 +1,4 @@
-# 🚜 Bulldoze 3.5.2 — Glassmorphic Desktop Shell for Linux
+# 🚜 Bulldoze 3.6 — Glassmorphic Desktop Shell for Linux
 
 [![Wayland](https://img.shields.io/badge/Wayland-Hyprland-0055FF.svg?logo=wayland&logoColor=white)](https://hyprland.org)
 [![Quickshell](https://img.shields.io/badge/Framework-Quickshell-FF4081.svg)](https://quickshell.org/)
@@ -6,9 +6,11 @@
 [![Arch Linux](https://img.shields.io/badge/OS-Arch_Linux-1793D1.svg?logo=archlinux&logoColor=white)](https://archlinux.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-**Bulldoze 3.5.2** é um projeto de desktop shell para Linux, desenvolvido com **QtQuick / QML** e integrado ao ecossistema **Wayland**. O projeto é pensado principalmente para **Arch Linux** e **Hyprland**, com foco em uma interface moderna, modular e altamente personalizável.
+**Bulldoze 3.6** é um projeto de desktop shell para Linux, desenvolvido com **QtQuick / QML** e integrado ao ecossistema **Wayland**. O projeto é pensado principalmente para **Arch Linux** e **Hyprland**, com foco em uma interface moderna, modular e altamente personalizável.
 
-O Bulldoze busca oferecer uma experiência visual baseada em superfícies translúcidas, animações suaves e integração com ferramentas do sistema, mantendo as dependências externas separadas do código do projeto.
+Na área de trabalho, clique em **Buscar** para abrir aplicativos, em **Controles** junto ao relógio para ajustar o sistema ou no **sino** para rever avisos. Em telas estreitas, procure a lupa e o símbolo de ajustes ao lado do relógio.
+
+Consulte a [proposta ilustrada](docs/bulldoze-3.6.pdf), o [sistema de design](docs/design.md) e os [resultados da validação](docs/validacao-3.6.md).
 
 > **Nota sobre o escopo:** nomes de projetos, softwares, serviços, lojas e tecnologias de terceiros mencionados neste README são referências a dependências, integrações ou formatos compatíveis. O projeto Bulldoze não é afiliado, patrocinado ou endossado por esses projetos, salvo indicação expressa em seus respectivos canais oficiais.
 
@@ -36,11 +38,13 @@ O Bulldoze busca oferecer uma experiência visual baseada em superfícies transl
 | Componente | Arquivo / Área | Descrição |
 | :--- | :--- | :--- |
 | **Dynamic Islands** | `shell.qml`, `components/` | Ilhas e pílulas flutuantes superiores, inferiores e laterais com Liquid Glass. |
-| **Launcher e configurações** | `components/views/LauncherBarView.qml`, `components/ControlCenter.qml` | Launcher, busca e abas de configuração. |
+| **Busca** | `components/Spotlight.qml` | Aplicativos locais, pesquisa no Firefox e comandos de terminal. |
+| **Controles** | `components/views/LauncherBarView.qml`, `components/views/ControlsPage.qml` | Estado de conexões, som, personalização, calendário, perfil e acessibilidade. |
+| **Bandeja e áreas de trabalho** | `components/views/TrayBarView.qml`, `components/WorkspacePills.qml` | Ícones, menu de aplicativos da bandeja e áreas numeradas com acesso ao chat. |
 | **Gaming Hub** | `components/views/GamingSettingsBarView.qml`, `modules/Gaming.qml` | Configurações para o wrapper de jogos e ferramentas externas. |
-| **Wallpaper Manager** | `components/views/WallpaperBarView.qml`, `modules/WallpaperEngine.qml` | Interface para wallpapers gerenciados por ferramentas externas. |
+| **Wallpaper Manager** | `components/views/LauncherBarView.qml`, `modules/WallpaperEngine.qml` | Interface para wallpapers gerenciados por ferramentas externas. |
 | **Notificações** | `components/NotificationCenter.qml` | Exibição e histórico de notificações. |
-| **OSD** | `components/Osd.qml` | Feedback visual para ações como volume e mute em cápsula flutuante. |
+| **Volume** | `components/views/VolumeControl.qml`, `components/views/AudioBarView.qml` | Controle horizontal na ilha e indicador lateral para as teclas de volume. |
 | **Lock Screen** | `components/LockScreen.qml` | Tela de bloqueio flutuante centralizada com Liquid Glass. |
 | **Greeter** | `greeter.qml`, `components/Greeter.qml` | Interface de login destinada à integração com `greetd`. |
 
@@ -48,17 +52,20 @@ O Bulldoze busca oferecer uma experiência visual baseada em superfícies transl
 
 ## 🎨 Design e Interface
 
-O projeto segue uma direção visual inspirada em **glassmorphism** e **Liquid Glass**, com foco em:
+| Para fazer isso | Caminho na interface |
+| --- | --- |
+| Abrir um aplicativo | Clique em **Buscar**, digite o nome, selecione com ↑ ou ↓ e pressione Enter. **Todos os aplicativos** ou `*` exibe a lista completa. |
+| Pesquisar na web ou executar um comando | Escolha **Web** (`/`) ou **Comandos** (`>`). Confira o destino e confirme com Enter ou com o botão do resultado. Esc cancela. |
+| Ajustar o som | Abra **Controles** pelo relógio e mova o controle de volume. Em **Som**, escolha uma saída. Uma marca identifica a saída em uso. |
+| Conectar um dispositivo | Abra **Controles** e escolha **Wi-Fi** ou **Bluetooth** para consultar os dispositivos e as redes disponíveis. |
+| Recuperar um aviso | Abra o **sino** no canto superior direito. O painel guarda até 25 avisos, com o mais recente no topo. Use × para descartar um aviso ou **Limpar todos** no rodapé. |
+| Mudar de área de trabalho | Leve o ponteiro ao centro da borda inferior e escolha um número. O botão de conversa aparece ao lado das áreas. |
 
-- superfícies translúcidas com pontos de luz especular superior e refração interna;
-- componentes estruturados como **Dynamic Islands** e pílulas flutuantes destacadas das bordas;
-- sombra padrão unificada em todos os elementos da interface e nas janelas do compositor;
-- cantos e transições arredondadas orgânicas;
-- durações de animação definidas em tokens, com comportamento sujeito à taxa de atualização e carga do sistema;
-- adaptação a diferentes resoluções e taxas de atualização;
-- localização integral em português brasileiro (`pt-BR`).
+A ilha central também abre após 250 ms com o ponteiro sobre o relógio. Para usar apenas clique ou teclado, role até **Controles → Acessibilidade** e desative **Abrir ao repousar o ponteiro**. A opção **Reduzir movimento** fica na mesma seção. O shell grava essas preferências em `~/.config/bulldoze/appearance.json`.
 
-Os valores de dimensões, animações, cores e outros tokens visuais podem ser encontrados no sistema de design do projeto.
+Use Tab e Shift + Tab nos controles. Esc volta de uma categoria para a tela inicial da ilha ou fecha o painel. Ao abrir avisos, as setas percorrem os cartões e Delete descarta o selecionado.
+
+As superfícies de leitura recebem vidro escuro local e contorno de foco verde-claro. O papel de parede continua visível ao redor delas. O idioma da interface é português brasileiro. Nomes de aplicativos, notificações e algumas mensagens vêm de serviços externos.
 
 ---
 
@@ -96,12 +103,7 @@ O Bulldoze **não redistribui automaticamente conteúdo de terceiros** apenas po
 
 ## 🔒 Lock Screen e Greeter
 
-O projeto pode incluir componentes destinados a:
-
-- bloqueio da sessão gráfica;
-- autenticação através de mecanismos do sistema;
-- integração com `greetd`;
-- exibição de informações do usuário e da sessão.
+O cartão de sessão reúne hora, data, conta, senha e energia. **Entrar** permite escolher conta e sessão com `greetd`. **Desbloquear** usa PAM para voltar à sessão existente. As duas telas pedem confirmação para ações de energia. A [validação](docs/validacao-3.6.md) identifica as verificações que dependem de uma sessão real.
 
 A configuração de autenticação e login deve ser tratada com cuidado, especialmente ao utilizar scripts que alterem arquivos de configuração do sistema ou executem comandos com privilégios administrativos.
 
@@ -117,6 +119,7 @@ O código do projeto não deve ser interpretado como uma auditoria de segurança
 - Wayland
 - Qt 6 / QtQuick
 - Quickshell
+- RobotoMono Nerd Font Propo para os ícones do shell
 
 ### Ambiente recomendado
 
@@ -159,11 +162,13 @@ chmod +x ~/.config/quickshell/bulldoze/scripts/*
 
 ### 3. Iniciar o shell
 
-Adicione ao seu `hyprland.conf` um comando de inicialização compatível com a sua versão do Quickshell. Por exemplo:
+Para iniciar manualmente, execute o comando na sessão Wayland.
 
-```ini
-exec-once = quickshell -p ~/.config/quickshell/bulldoze
+```sh
+quickshell -p "$HOME/.config/quickshell/bulldoze"
 ```
+
+Para iniciar com o Hyprland, associe esse comando ao mecanismo de inicialização da sua configuração. Evite iniciar duas instâncias do shell na mesma sessão.
 
 ### 4. Integração com o sistema
 
@@ -175,52 +180,39 @@ Consulte a documentação específica de cada componente antes de habilitá-lo.
 
 ## ⌨️ Atalhos
 
-Exemplo de associações para o Hyprland:
+Os atalhos globais dependem da configuração local do Hyprland. A tabela sugere associações para quem deseja operar o shell sem mouse. Confira conflitos com as teclas que você já usa.
 
-```ini
-# Launcher
-bind = ALT, D, exec, quickshell ipc -c bulldoze call shell toggleLauncher
-
-# Modais
-bind = ALT, C, exec, quickshell ipc -c bulldoze call shell toggleControlCenter
-bind = ALT, X, exec, quickshell ipc -c bulldoze call shell togglePowerMenu
-bind = ALT, G, exec, quickshell ipc -c bulldoze call shell toggleGamingSettings
-bind = ALT, W, exec, quickshell ipc -c bulldoze call shell toggleWallpaperManager
-
-# Lock
-bind = SUPER, L, exec, quickshell ipc -c bulldoze call shell lockScreen
-
-# Volume
-binde = , XF86AudioRaiseVolume, exec, quickshell ipc -c bulldoze call shell raiseVolume
-binde = , XF86AudioLowerVolume, exec, quickshell ipc -c bulldoze call shell lowerVolume
-bind = , XF86AudioMute, exec, quickshell ipc -c bulldoze call shell toggleMute
-```
-
-Os nomes e parâmetros de comandos podem variar conforme a versão do Quickshell e do Hyprland utilizada.
+| Atalho sugerido | Comando a associar |
+| --- | --- |
+| Alt + D | `quickshell ipc -c bulldoze call shell toggleSpotlight` |
+| Alt + C | `quickshell ipc -c bulldoze call shell toggleLauncher` |
+| Alt + N | `quickshell ipc -c bulldoze call shell toggleNotifications` |
+| Alt + X | `quickshell ipc -c bulldoze call shell togglePowerMenu` |
+| Alt + G | `quickshell ipc -c bulldoze call shell toggleGamingSettings` |
+| Alt + W | `quickshell ipc -c bulldoze call shell toggleWallpaperModal` |
+| Super + L | `quickshell ipc -c bulldoze call shell lockScreen` |
+| Aumentar volume | `quickshell ipc -c bulldoze call shell raiseVolume` |
+| Diminuir volume | `quickshell ipc -c bulldoze call shell lowerVolume` |
+| Mudo | `quickshell ipc -c bulldoze call shell toggleMute` |
 
 ---
 
 ## 🔌 IPC
 
-Quando habilitado pelos componentes correspondentes, algumas funções podem ser acionadas através do IPC do Quickshell:
+Com o shell em execução, consulte `quickshell ipc -c bulldoze show`. O alvo `shell` expõe as funções de [shell.qml](shell.qml). Exemplos para abrir cada painel diretamente, um de cada vez, na instância chamada `bulldoze`.
 
-```bash
-quickshell ipc -c bulldoze call shell toggleLauncher
-quickshell ipc -c bulldoze call shell toggleGamingSettings
-quickshell ipc -c bulldoze call shell toggleWallpaperManager
-quickshell ipc -c bulldoze call shell closeActiveMode
-quickshell ipc -c bulldoze call shell toggleWifi
-quickshell ipc -c bulldoze call shell toggleBluetooth
-quickshell ipc -c bulldoze call shell toggleAudio
-quickshell ipc -c bulldoze call shell toggleNotifications
-quickshell ipc -c bulldoze call shell togglePowerMenu
-quickshell ipc -c bulldoze call shell raiseVolume
-quickshell ipc -c bulldoze call shell lowerVolume
-quickshell ipc -c bulldoze call shell toggleMute
-quickshell ipc -c bulldoze call shell lockScreen
+```sh
+quickshell ipc -c bulldoze call shell openLauncher home
+quickshell ipc -c bulldoze call shell openSettings wifi
+quickshell ipc -c bulldoze call shell openSettings bluetooth
+quickshell ipc -c bulldoze call shell openSettings sound
+quickshell ipc -c bulldoze call shell openSpotlight
+quickshell ipc -c bulldoze call shell expandNotifications
+quickshell ipc -c bulldoze call shell showTray
+quickshell ipc -c bulldoze call shell showWorkspaces
 ```
 
-Esses comandos são exemplos da interface disponibilizada pelo projeto e podem mudar entre versões.
+Também são aceitas as categorias `wallpaper`, `gaming`, `profile`, `calendar` e `power`. Para apontar para outra pasta, substitua `-c bulldoze` por `-p` seguido do caminho da configuração.
 
 ---
 
@@ -235,17 +227,24 @@ Esses comandos são exemplos da interface disponibilizada pelo projeto e podem m
 │   ├── GlassPanel.qml
 │   ├── SideGlassPanel.qml
 │   ├── BottomGlassPanel.qml
-│   ├── ControlCenter.qml
-│   ├── TopBar.qml
+│   ├── ActionButton.qml
+│   ├── LiquidGlass.qml
+│   ├── Spotlight.qml
+│   ├── SessionCard.qml
 │   ├── NotificationCenter.qml
 │   ├── LockScreen.qml
 │   ├── Greeter.qml
 │   ├── ChatPanel.qml
 │   └── views/
 │       ├── LauncherBarView.qml
+│       ├── ControlsPage.qml
+│       ├── ConnectionList.qml
+│       ├── TrayBarView.qml
+│       ├── VolumeControl.qml
 │       ├── GamingSettingsBarView.qml
 │       └── WallpaperBarView.qml
 ├── modules/
+│   ├── Appearance.qml
 │   ├── Audio.qml
 │   ├── Network.qml
 │   ├── Bluetooth.qml
@@ -257,6 +256,8 @@ Esses comandos são exemplos da interface disponibilizada pelo projeto e podem m
 ├── scripts/
 ├── examples/
 ├── docs/
+│   ├── bulldoze-3.6.pdf
+│   ├── validacao-3.6.md
 │   ├── design.md
 │   ├── system_optimizations.md
 │   ├── gaming_guide.md

@@ -1,7 +1,8 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import Quickshell
 import Quickshell.Widgets
-import Quickshell.Services.Notifications
 import Quickshell.Io
 import "."
 
@@ -10,6 +11,10 @@ Item {
 
     property var notifications
     property bool open: false
+    property bool reduceMotion: false
+    property real topInset: theme.notchHeight + 2 * theme.islandMargin
+    readonly property real panelWidth: Math.max(0, Math.min(424, width - 2 * theme.islandMargin))
+    readonly property real panelInset: panelWidth < 350 ? theme.spacingSm : theme.spacingLg
     signal closeRequested()
 
     readonly property alias toastContainer: toastCardContainer
@@ -61,40 +66,93 @@ Item {
     readonly property var notifList: (notifMod && notifMod.list) ? notifMod.list : []
     readonly property int notifCount: (notifMod && notifMod.count !== undefined) ? notifMod.count : 0
 
-    // Temporary Pop-up (Toast) state for new incoming notifications
     property var toastNotif: null
-    property bool toastVisible: false
+    readonly property bool toastVisible: !open && toastNotif !== null
+    readonly property bool toastPaused: toastHover.hovered || toastCardContainer.activeFocus
+    property int remainingMs: 0
+    property double deadline: 0
+    property int focusedIndex: 0
+    property int focusedId: -1
+    property bool focusDismiss: false
+
+    function cancelToast() {
+        toastTimer.stop()
+        toastNotif = null
+    }
+
+    function resumeToast() {
+        if (toastVisible && !toastPaused) {
+            deadline = Date.now() + remainingMs
+            toastTimer.interval = remainingMs
+            toastTimer.restart()
+        }
+    }
+
+    onToastPausedChanged: {
+        if (toastPaused && toastTimer.running) {
+            remainingMs = Math.max(1, deadline - Date.now())
+            toastTimer.stop()
+        } else if (!toastPaused) {
+            resumeToast()
+        }
+    }
 
     Connections {
-        target: root.notifMod
+        target: root.notifMod || null
         function onNotificationReceived(notif) {
-            if (!root.open) {
-                root.toastNotif = notif
-                root.toastVisible = true
-                toastTimer.restart()
-            }
+            if (root.open) return
+            toastTimer.stop()
+            root.remainingMs = 4500
+            root.toastNotif = notif
+            root.resumeToast()
         }
     }
 
     Timer {
         id: toastTimer
-        interval: 4500
-        onTriggered: {
-            root.toastVisible = false
+        onTriggered: root.cancelToast()
+    }
+
+    // The notification service supplies a fresh array on every change. Keep
+    // keyboard focus on the same alert, or the closest one after a dismissal.
+    function focusCard(index, dismiss) {
+        if (!open) return
+        if (notifCount === 0) {
+            emptyState.forceActiveFocus()
+            return
+        }
+        const card = cards.itemAt(Math.max(0, Math.min(index, notifCount - 1))) as Notice
+        if (card) card.selectAction(dismiss)
+    }
+
+    function restoreSelection() {
+        if (!open || clearButton.activeFocus && notifCount > 0) return
+        const index = notifList.findIndex(n => n && n.id === focusedId)
+        focusCard(index >= 0 ? index : focusedIndex, focusDismiss)
+    }
+
+    onNotifListChanged: {
+        if (toastNotif && !notifList.includes(toastNotif)) cancelToast()
+        if (open) Qt.callLater(restoreSelection)
+    }
+
+    onOpenChanged: {
+        cancelToast()
+        if (open) {
+            focusedIndex = 0
+            focusedId = -1
+            focusDismiss = false
+            scroll.contentY = 0
+            Qt.callLater(restoreSelection)
         }
     }
 
-    // Fullscreen dismiss overlay when Notification Center is open
+    Keys.onEscapePressed: root.closeRequested()
+
     MouseArea {
         anchors.fill: parent
         visible: root.open
         onClicked: root.closeRequested()
-    }
-
-    // Focus grab for Escape key
-    Item {
-        focus: root.open
-        Keys.onEscapePressed: root.closeRequested()
     }
 
     // -------------------------------------------------------------------------
@@ -180,422 +238,289 @@ Item {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // 1. Temporary Toast Pop-up Card (When Notification Center is CLOSED)
-    // -------------------------------------------------------------------------
-    Item {
-        id: toastCardContainer
-        anchors {
-            top: parent.top
-            topMargin: 48
-            right: parent.right
-            rightMargin: 12
-        }
-        width: 380
-        height: toastCard.implicitHeight
-        visible: !root.open && root.toastVisible && root.toastNotif !== null
-        opacity: visible ? 1.0 : 0.0
+    component Notice: Item {
+        id: card
+        required property var notice
+        property bool preview: false
+        property int position: -1
+        readonly property string app: notice && notice.appName ? notice.appName : "Notificação"
+        readonly property string summary: notice && notice.summary ? notice.summary : ""
+        readonly property string body: notice && notice.body ? notice.body : ""
+        readonly property bool narrow: width < 310
+        implicitHeight: Math.max(82, texts.implicitHeight + 2 * theme.spacingMd)
 
-        Behavior on opacity {
-            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        function selectAction(dismiss) {
+            const target = dismiss ? dismissButton : activateButton
+            target.forceActiveFocus(Qt.TabFocusReason)
+            remember(dismiss)
         }
+
+        function remember(dismiss) {
+            if (preview || !notice || !root.open) return
+            root.focusedIndex = position
+            root.focusedId = notice.id
+            root.focusDismiss = dismiss
+            const y0 = mapToItem(listColumn, 0, 0).y
+            scroll.contentY = Math.max(0, Math.min(y0, Math.max(scroll.contentY, y0 + height - scroll.height)))
+        }
+
+        function discard() {
+            if (!notice || !root.notifMod) return
+            const target = notice
+            if (preview) root.cancelToast()
+            else remember(true)
+            root.notifMod.dismiss(target)
+        }
+
+        Keys.onDownPressed: if (!preview) root.focusCard(position + 1, dismissButton.activeFocus)
+        Keys.onUpPressed: if (!preview) root.focusCard(position - 1, dismissButton.activeFocus)
+        Keys.onDeletePressed: discard()
 
         Rectangle {
-            id: toastCard
             anchors.fill: parent
-            radius: 16
-            color: theme.glassFillDark
-            border.width: 1
-            border.color: theme.glassBorderSubtle
-            implicitHeight: Math.max(76, toastLayoutRow.implicitHeight + 24)
+            color: activateButton.hovered ? theme.hoverFill : card.preview ? "transparent" : theme.itemFill
+            radius: theme.radiusCard
+            border.width: activateButton.visualFocus ? 2 : 1
+            border.color: activateButton.visualFocus ? theme.focusColor : theme.glassBorder
+            Behavior on color { enabled: !root.reduceMotion; ColorAnimation { duration: theme.animDurationMicro } }
+        }
 
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    root.handleDeeplink(root.toastNotif)
-                    root.toastVisible = false
-                }
+        Controls.Button {
+            id: activateButton
+            anchors.fill: parent
+            padding: 0
+            hoverEnabled: true
+            focusPolicy: card.preview ? Qt.NoFocus : Qt.StrongFocus
+            Accessible.name: [card.app, card.summary, card.body].filter(Boolean).join(". ")
+            Accessible.onPressAction: click()
+            Keys.onReturnPressed: click()
+            Keys.onEnterPressed: click()
+            onActiveFocusChanged: if (activeFocus) card.remember(false)
+            onClicked: {
+                const target = card.notice
+                if (card.preview) root.cancelToast()
+                root.handleDeeplink(target)
             }
-
-            Row {
-                id: toastLayoutRow
-                anchors {
-                    left: parent.left
-                    leftMargin: 14
-                    right: parent.right
-                    rightMargin: 14
-                    top: parent.top
-                    topMargin: 12
-                }
-                spacing: 12
-
-                // App Icon Container
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            background: null
+            contentItem: Item {
                 Rectangle {
-                    width: 36
-                    height: 36
-                    radius: 8
-                    color: Qt.rgba(1, 1, 1, 0.08)
-                    anchors.top: parent.top
-
+                    id: iconCircle
+                    visible: !card.narrow
+                    x: theme.spacingLg
+                    y: theme.spacingLg
+                    width: 40
+                    height: width
+                    radius: width / 2
+                    color: theme.focusColor
                     IconImage {
-                        id: toastAppIcon
+                        id: appIcon
                         anchors.centerIn: parent
-                        width: 24
-                        height: 24
-                        source: root.notifMod ? root.notifMod.resolveIconSource(root.toastNotif) : ""
-                        visible: source !== "" && status === Image.Ready
+                        implicitSize: 26
+                        source: root.notifMod && card.notice ? root.notifMod.resolveIconSource(card.notice) : ""
+                        visible: status === Image.Ready
                     }
-
                     Text {
                         anchors.centerIn: parent
-                        visible: !toastAppIcon.visible
-                        text: ""
-                        color: theme.textMedium
-                        font.pixelSize: 14
-                        renderType: Text.NativeRendering
+                        visible: !appIcon.visible
+                        text: card.app.charAt(0).toLocaleUpperCase(Qt.locale("pt_BR"))
+                        textFormat: Text.PlainText
+                        font.weight: Font.DemiBold
+                        color: theme.ink
+                        font.pixelSize: theme.iconSizeLg
                     }
                 }
-
-                // Text Content
                 Column {
-                    width: parent.width - 48
-                    spacing: 4
-
-                    Row {
-                        width: parent.width
-                        spacing: 8
-
+                    id: texts
+                    y: theme.spacingMd
+                    x: iconCircle.visible ? iconCircle.x + iconCircle.width + theme.spacingMd : theme.spacingMd
+                    width: parent.width - x - theme.spacingLg
+                    spacing: theme.spacingXs
+                    Item {
+                        width: parent.width - dismissButton.width
+                        height: Math.max(appName.implicitHeight, age.implicitHeight, 24)
                         Text {
+                            id: appName
+                            width: Math.max(0, parent.width - age.width - theme.spacingSm)
                             anchors.verticalCenter: parent.verticalCenter
-                            text: (root.toastNotif && root.toastNotif.appName) ? root.toastNotif.appName : "Notificação"
-                            color: theme.textStrong
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
+                            text: card.app
+                            textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            width: parent.width - 24
-                            renderType: Text.NativeRendering
+                            font.pixelSize: theme.fontSizeLg
+                            font.weight: Font.Medium
+                            color: theme.textMedium
                         }
-
-                        // Close button
-                        Rectangle {
+                        Text {
+                            id: age
+                            anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 18
-                            height: 18
-                            radius: 9
-                            color: toastCloseMouse.containsMouse ? theme.hoverFill : "transparent"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: ""
-                                color: theme.textMuted
-                                font.pixelSize: 10
-                                renderType: Text.NativeRendering
-                            }
-
-                            MouseArea {
-                                id: toastCloseMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.toastVisible = false
-                            }
+                            text: root.notifMod && card.notice ? root.notifMod.getRelativeTime(card.notice) : ""
+                            color: theme.textMedium
+                            font.pixelSize: theme.fontSizeMd
                         }
                     }
-
                     Text {
                         width: parent.width
-                        visible: text !== ""
-                        text: (root.toastNotif && root.toastNotif.summary) ? root.toastNotif.summary : ""
+                        visible: text.length > 0
+                        text: card.summary
+                        textFormat: Text.PlainText
                         color: theme.textStrong
-                        font.pixelSize: 13
+                        font.pixelSize: theme.fontSizeXl
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
-                        renderType: Text.NativeRendering
+                        maximumLineCount: card.preview ? 2 : 4
+                        elide: Text.ElideRight
                     }
-
                     Text {
                         width: parent.width
-                        visible: text !== ""
-                        text: (root.toastNotif && root.toastNotif.body) ? root.toastNotif.body : ""
+                        visible: text.length > 0
+                        text: card.body
+                        textFormat: Text.PlainText
                         color: theme.textMedium
-                        font.pixelSize: 12
+                        font.pixelSize: theme.fontSizeLg
                         wrapMode: Text.Wrap
-                        maximumLineCount: 3
+                        maximumLineCount: card.preview ? 3 : 8
                         elide: Text.ElideRight
-                        renderType: Text.NativeRendering
                     }
                 }
             }
+        }
+        ActionButton {
+            id: dismissButton
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: theme.spacingSm
+            width: theme.minTarget
+            height: theme.minTarget
+            focusPolicy: card.preview ? Qt.NoFocus : Qt.StrongFocus
+            glyph: ""
+            accessibleLabel: "Descartar aviso de " + card.app
+            flatSurface: true
+            onActiveFocusChanged: if (activeFocus) card.remember(true)
+            onClicked: card.discard()
         }
     }
 
-    // -------------------------------------------------------------------------
-    // 2. Full Notification Center (When OPEN) - Narrow Strip from Top to Bottom
-    // -------------------------------------------------------------------------
+    FocusScope {
+        id: toastCardContainer
+        anchors.top: parent.top
+        anchors.topMargin: root.topInset
+        anchors.right: parent.right
+        anchors.rightMargin: theme.islandMargin
+        width: root.panelWidth - 2 * root.panelInset
+        height: toast.implicitHeight
+        visible: root.toastVisible
+
+        HoverHandler { id: toastHover }
+        LiquidGlass {
+            anchors.fill: parent
+            radius: theme.radiusCard
+            reading: true
+        }
+        Notice {
+            id: toast
+            anchors.fill: parent
+            preview: true
+            notice: root.toastNotif
+        }
+    }
+
     Item {
         id: fullCenterContainer
-        anchors {
-            top: parent.top
-            topMargin: 48
-            right: parent.right
-            rightMargin: 12
-            bottom: parent.bottom
-            bottomMargin: 12
-        }
-        width: 380
+        anchors.top: parent.top
+        anchors.topMargin: root.topInset
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: theme.islandMargin
+        anchors.right: parent.right
+        anchors.rightMargin: theme.islandMargin
+        width: root.panelWidth
         visible: root.open
-        opacity: visible ? 1.0 : 0.0
 
-        Behavior on opacity {
-            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-        }
-
-        MouseArea {
+        LiquidGlass {
             anchors.fill: parent
+            radius: theme.radiusIsland
+            reading: true
         }
+        MouseArea { anchors.fill: parent }
 
-        // Empty State (when 0 notifications)
-        Item {
+        Column {
+            id: emptyState
             anchors.centerIn: parent
-            width: parent.width
-            height: 140
+            spacing: theme.spacingMd
             visible: root.notifCount === 0
-
-            Column {
-                anchors.centerIn: parent
-                spacing: 10
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: ""
-                    color: Qt.rgba(1, 1, 1, 0.25)
-                    font.pixelSize: 32
-                    renderType: Text.NativeRendering
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Nenhuma notificação"
-                    color: theme.textSubtle
-                    font.pixelSize: 13
-                    renderType: Text.NativeRendering
-                }
+            Accessible.role: Accessible.StaticText
+            Accessible.name: "Nenhuma notificação"
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: ""
+                color: theme.textMedium
+                font.family: theme.symbolFont
+                font.pixelSize: theme.minTarget
+            }
+            Text {
+                text: emptyState.Accessible.name
+                color: theme.textStrong
+                font.pixelSize: theme.fontSizeXl
             }
         }
 
-        // Notifications List (up to 25 items)
-        ListView {
-            id: notifListView
-            anchors {
-                top: parent.top
-                left: parent.left
-                right: parent.right
-                bottom: clearFooter.visible ? clearFooter.top : parent.bottom
-                bottomMargin: 10
-            }
-            clip: true
-            spacing: 10
-            model: root.notifList
+        Flickable {
+            id: scroll
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: footer.top
+            anchors.margins: root.panelInset
+            contentHeight: listColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
-
-            delegate: Rectangle {
-                id: notifCard
-                required property var modelData
-                required property int index
-
-                width: notifListView.width
-                implicitHeight: Math.max(76, cardLayoutRow.implicitHeight + 24)
-                radius: 16
-                color: cardMouse.containsMouse ? theme.hoverFill : theme.glassFillDark
-                border.width: 1
-                border.color: theme.glassBorderSubtle
-
-                Behavior on color {
-                    ColorAnimation { duration: 120 }
-                }
-
-                MouseArea {
-                    id: cardMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.handleDeeplink(modelData)
-                }
-
-                Row {
-                    id: cardLayoutRow
-                    anchors {
-                        left: parent.left
-                        leftMargin: 14
-                        right: parent.right
-                        rightMargin: 14
-                        top: parent.top
-                        topMargin: 12
-                    }
-                    spacing: 12
-
-                    // macOS-style App Icon Box
-                    Rectangle {
-                        width: 36
-                        height: 36
-                        radius: 8
-                        color: Qt.rgba(1, 1, 1, 0.08)
-                        anchors.top: parent.top
-
-                        IconImage {
-                            id: cardAppIcon
-                            anchors.centerIn: parent
-                            width: 24
-                            height: 24
-                            source: root.notifMod ? root.notifMod.resolveIconSource(modelData) : ""
-                            visible: source !== "" && status === Image.Ready
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            visible: !cardAppIcon.visible
-                            text: ""
-                            color: theme.textMedium
-                            font.pixelSize: 14
-                            renderType: Text.NativeRendering
-                        }
-                    }
-
-                    // Content Column
-                    Column {
-                        width: parent.width - 48
-                        spacing: 4
-
-                        // Header Row: App Name, Relative Timestamp & Close Button
-                        Row {
-                            width: parent.width
-                            spacing: 8
-
-                            Text {
-                                text: modelData && modelData.appName ? modelData.appName : "Notificação"
-                                color: theme.textStrong
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                                width: parent.width - 110
-                                anchors.verticalCenter: parent.verticalCenter
-                                renderType: Text.NativeRendering
-                            }
-
-                            Text {
-                                text: root.notifMod ? root.notifMod.getRelativeTime(modelData) : ""
-                                color: theme.textMuted
-                                font.pixelSize: 11
-                                horizontalAlignment: Text.AlignRight
-                                width: 70
-                                anchors.verticalCenter: parent.verticalCenter
-                                renderType: Text.NativeRendering
-                            }
-
-                            // Dismiss Individual Notification Button ("X")
-                            Rectangle {
-                                width: 18
-                                height: 18
-                                radius: 9
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: cardCloseMouse.containsMouse ? theme.hoverFill : "transparent"
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: ""
-                                    color: theme.textMuted
-                                    font.pixelSize: 10
-                                    renderType: Text.NativeRendering
-                                }
-
-                                MouseArea {
-                                    id: cardCloseMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (root.notifMod && modelData) {
-                                            root.notifMod.dismiss(modelData)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Summary / Title
-                        Text {
-                            width: parent.width
-                            visible: text !== ""
-                            text: modelData && modelData.summary ? modelData.summary : ""
-                            color: theme.textStrong
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.Wrap
-                            renderType: Text.NativeRendering
-                        }
-
-                        // Body Text
-                        Text {
-                            width: parent.width
-                            visible: text !== ""
-                            text: modelData && modelData.body ? modelData.body : ""
-                            color: theme.textMedium
-                            font.pixelSize: 12
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 3
-                            elide: Text.ElideRight
-                            renderType: Text.NativeRendering
-                        }
+            clip: true
+            Controls.ScrollBar.vertical: Controls.ScrollBar {}
+            Column {
+                id: listColumn
+                width: parent.width
+                spacing: theme.spacingMd
+                Repeater {
+                    id: cards
+                    model: root.open ? root.notifList : []
+                    delegate: Notice {
+                        required property var modelData
+                        required property int index
+                        position: index
+                        notice: modelData
+                        width: listColumn.width
                     }
                 }
             }
         }
 
-        // Pinned Footer (Rodapé): Trash can icon to clear all notifications
         Item {
-            id: clearFooter
-            anchors {
-                bottom: parent.bottom
-                left: parent.left
-                right: parent.right
-            }
-            height: 38
+            id: footer
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: root.panelInset
+            height: clearButton.implicitHeight + root.panelInset
             visible: root.notifCount > 0
-
             Rectangle {
-                anchors.centerIn: parent
-                width: 36
-                height: 36
-                radius: 18
-                color: clearMouse.containsMouse ? theme.hoverFill : theme.glassFillDark
-                border.width: 1
-                border.color: clearMouse.containsMouse ? (theme.accentDestructive || "#FF5555") : theme.glassBorderSubtle
-
-                Behavior on color {
-                    ColorAnimation { duration: 120 }
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: ""
-                    color: clearMouse.containsMouse ? (theme.accentDestructive || "#FF5555") : theme.textMuted
-                    font.pixelSize: 14
-                    renderType: Text.NativeRendering
-                }
-
-                MouseArea {
-                    id: clearMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.notifMod) {
-                            root.notifMod.dismissAll()
-                        }
-                    }
-                }
+                width: parent.width
+                height: 1
+                color: theme.glassBorder
+            }
+            Text {
+                anchors.left: parent.left
+                anchors.verticalCenter: clearButton.verticalCenter
+                text: root.notifCount === 1 ? "1 aviso" : root.notifCount + " avisos"
+                color: theme.textMedium
+                font.pixelSize: theme.fontSizeLg
+            }
+            ActionButton {
+                id: clearButton
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                glyph: ""
+                text: "Limpar todos"
+                outlined: true
+                onClicked: if (root.notifMod) root.notifMod.dismissAll()
             }
         }
     }

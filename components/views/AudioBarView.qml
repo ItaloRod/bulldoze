@@ -4,6 +4,7 @@ import ".."
 
 Item {
     id: root
+    property bool reduceMotion: false
 
     property var audio
     property var openSettings
@@ -38,7 +39,7 @@ Item {
             Behavior on scale {
                 NumberAnimation {
                     duration: theme.animDurationFast
-                    easing.type: Easing.OutBack
+                    easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack
                     easing.overshoot: theme.buttonOvershoot
                 }
             }
@@ -143,7 +144,7 @@ Item {
             Behavior on scale {
                 NumberAnimation {
                     duration: theme.animDurationFast
-                    easing.type: Easing.OutBack
+                    easing.type: root.reduceMotion ? Easing.Linear : Easing.OutBack
                     easing.overshoot: theme.buttonOvershoot
                 }
             }

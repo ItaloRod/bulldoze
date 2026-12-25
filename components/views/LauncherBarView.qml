@@ -1,12 +1,11 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell
-import Quickshell.Widgets
 import Quickshell.Io
-import "../../modules"
 import ".."
 
-Item {
+FocusScope {
     id: root
 
     property var goBack
@@ -20,19 +19,20 @@ Item {
     property var requestConfirm
     property var appearance
 
-    function confirmPowerAction(title, desc, action, icon) {
-        if (root.requestConfirm) {
-            root.requestConfirm(title, desc, action, icon || "")
-        }
-        if (root.goBack) {
-            root.goBack()
-        }
+    signal categoryRequested(string tab)
+    signal searchRequested()
+    readonly property bool home: activeCategory === "home"
+    readonly property var titles: ({
+        home: "Controles", sound: "Som", bluetooth: "Bluetooth", wifi: "Wi-Fi",
+        profile: "Perfil e sistema", calendar: "Calendário", power: "Energia",
+        wallpaper: "Papel de parede", gaming: "Jogos"
+    })
+    function back() {
+        if (!home) categoryRequested("home")
+        else if (goBack) goBack()
     }
+    Keys.onEscapePressed: root.back()
 
-    focus: true
-    Keys.onEscapePressed: if (root.goBack) root.goBack()
-
-    // Sidebar Category: "home" | "wifi" | "bluetooth" | "sound" | "wallpaper" | "gaming"
     property string activeCategory: "home"
     property string activeGamingTab: "bulldoptimizer"
 
@@ -50,10 +50,6 @@ Item {
     Process {
         id: proc
     }
-
-    property string selectedWifiSsid: ""
-    property string wifiPasswordInput: ""
-    property bool showPasswordText: false
 
     property real bannerCropOffset: 0.0
     property bool isCropAdjustOpen: false
@@ -107,46 +103,39 @@ Item {
 
     Component.onCompleted: root.loadCropConfig()
 
-    onVisibleChanged: {
-        if (visible) {
-            root.selectedWifiSsid = ""
-            root.wifiPasswordInput = ""
+    function updatePanel() {
+        if (!visible || !enabled) return
+        if (home) controls.focusStart()
+        else backButton.forceActiveFocus(Qt.TabFocusReason)
+        if (activeCategory === "profile") {
+            homeFlickable.contentY = 0
             root.wpVersion = Date.now()
             root.loadCropConfig()
             if (root.prof) root.prof.refresh()
-            if (root.net && root.net.enabled) root.net.scanNetworks(true)
-            if (root.bt && root.bt.enabled) root.bt.refresh()
-            if (root.aud) root.aud.refreshSinks()
             if (root.game) root.game.loadConfig()
-            if (root.wp) {
-                root.wp.loadWallpapers()
-                root.wp.loadConfig()
-            }
-        } else {
-            root.isCropAdjustOpen = false
-            if (root.bt) root.bt.stopScan()
-        }
-    }
-
-    onActiveCategoryChanged: {
-        root.selectedWifiSsid = ""
-        root.wifiPasswordInput = ""
-        if (activeCategory === "home") {
-            if (root.prof) root.prof.refresh()
-            if (root.game) root.game.loadConfig()
-        } else if (activeCategory === "wifi" && root.net && root.net.enabled) {
+        } else if (activeCategory === "calendar") {
+            homeFlickable.contentY = 0
+            homeTabContent.currentTime = new Date()
+        } else if (activeCategory === "wifi" && root.net?.enabled) {
             root.net.scanNetworks(true)
-        } else if (activeCategory === "bluetooth" && root.bt && root.bt.enabled) {
+        } else if (activeCategory === "bluetooth" && root.bt?.enabled) {
             root.bt.refresh()
         } else if (activeCategory === "sound" && root.aud) {
             root.aud.refreshSinks()
         } else if (activeCategory === "wallpaper" && root.wp) {
             root.wp.loadWallpapers()
             root.wp.loadConfig()
-        } else if (activeCategory === "gaming" && root.game) {
-            root.game.loadConfig()
         }
     }
+    onVisibleChanged: {
+        if (visible) Qt.callLater(root.updatePanel)
+        else {
+            root.isCropAdjustOpen = false
+            controls.returnTarget = null
+        }
+    }
+    onEnabledChanged: if (enabled) Qt.callLater(root.updatePanel)
+    onActiveCategoryChanged: Qt.callLater(root.updatePanel)
 
     // Reusable Component: Setting Pill Button
     component SettingPill: Rectangle {
@@ -311,254 +300,70 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        // 1. TOP HORIZONTAL TAB BAR (Abas superiores sem texto, apenas ícones)
         Item {
             id: topTabBar
             width: parent.width
-            height: 48
-
-            Row {
-                anchors {
-                    left: parent.left
-                    leftMargin: 16
-                    verticalCenter: parent.verticalCenter
-                }
-                spacing: 8
-
-                // 0. Home
-                Rectangle {
-                    width: 36
-                    height: 36
-                    radius: theme.radiusSmall
-                    color: root.activeCategory === "home" ? theme.activeFill : (catHomeMouse.containsMouse ? theme.hoverFill : "transparent")
-                    border.width: 1
-                    border.color: root.activeCategory === "home" ? theme.glassBorderStrong : (catHomeMouse.containsMouse ? theme.glassBorderSubtle : "transparent")
-                    scale: catHomeMouse.pressed ? 0.90 : (catHomeMouse.containsMouse ? 1.08 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: ""
-                        color: root.activeCategory === "home" ? theme.textStrong : (catHomeMouse.containsMouse ? theme.textStrong : theme.textMuted)
-                        font.pixelSize: 15
-                        renderType: Text.NativeRendering
-                    }
-
-                    MouseArea {
-                        id: catHomeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeCategory = "home"
-                    }
-                }
-
-                // 1. Wi-Fi
-                Rectangle {
-                    width: 36
-                    height: 36
-                    radius: theme.radiusSmall
-                    color: root.activeCategory === "wifi" ? theme.activeFill : (catWifiMouse.containsMouse ? theme.hoverFill : "transparent")
-                    border.width: 1
-                    border.color: root.activeCategory === "wifi" ? theme.glassBorderStrong : (catWifiMouse.containsMouse ? theme.glassBorderSubtle : "transparent")
-                    scale: catWifiMouse.pressed ? 0.90 : (catWifiMouse.containsMouse ? 1.08 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: ""
-                        color: root.activeCategory === "wifi" ? theme.textStrong : (catWifiMouse.containsMouse ? theme.textStrong : theme.textMuted)
-                        font.pixelSize: 15
-                        renderType: Text.NativeRendering
-                    }
-
-                    MouseArea {
-                        id: catWifiMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeCategory = "wifi"
-                    }
-                }
-
-                // 2. Bluetooth
-                Rectangle {
-                    width: 36
-                    height: 36
-                    radius: theme.radiusSmall
-                    color: root.activeCategory === "bluetooth" ? theme.activeFill : (catBtMouse.containsMouse ? theme.hoverFill : "transparent")
-                    border.width: 1
-                    border.color: root.activeCategory === "bluetooth" ? theme.glassBorderStrong : (catBtMouse.containsMouse ? theme.glassBorderSubtle : "transparent")
-                    scale: catBtMouse.pressed ? 0.90 : (catBtMouse.containsMouse ? 1.08 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: ""
-                        color: root.activeCategory === "bluetooth" ? theme.textStrong : (catBtMouse.containsMouse ? theme.textStrong : theme.textMuted)
-                        font.pixelSize: 15
-                        renderType: Text.NativeRendering
-                    }
-
-                    MouseArea {
-                        id: catBtMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeCategory = "bluetooth"
-                    }
-                }
-
-                // 3. Som
-                Rectangle {
-                    width: 36
-                    height: 36
-                    radius: theme.radiusSmall
-                    color: root.activeCategory === "sound" ? theme.activeFill : (catSoundMouse.containsMouse ? theme.hoverFill : "transparent")
-                    border.width: 1
-                    border.color: root.activeCategory === "sound" ? theme.glassBorderStrong : (catSoundMouse.containsMouse ? theme.glassBorderSubtle : "transparent")
-                    scale: catSoundMouse.pressed ? 0.90 : (catSoundMouse.containsMouse ? 1.08 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: ""
-                        color: root.activeCategory === "sound" ? theme.textStrong : (catSoundMouse.containsMouse ? theme.textStrong : theme.textMuted)
-                        font.pixelSize: 15
-                        renderType: Text.NativeRendering
-                    }
-
-                    MouseArea {
-                        id: catSoundMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeCategory = "sound"
-                    }
-                }
-
-                // 4. Wallpaper
-                Rectangle {
-                    width: 36
-                    height: 36
-                    radius: theme.radiusSmall
-                    color: root.activeCategory === "wallpaper" ? theme.activeFill : (catWpMouse.containsMouse ? theme.hoverFill : "transparent")
-                    border.width: 1
-                    border.color: root.activeCategory === "wallpaper" ? theme.glassBorderStrong : (catWpMouse.containsMouse ? theme.glassBorderSubtle : "transparent")
-                    scale: catWpMouse.pressed ? 0.90 : (catWpMouse.containsMouse ? 1.08 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: ""
-                        color: root.activeCategory === "wallpaper" ? theme.textStrong : (catWpMouse.containsMouse ? theme.textStrong : theme.textMuted)
-                        font.pixelSize: 15
-                        renderType: Text.NativeRendering
-                    }
-
-                    MouseArea {
-                        id: catWpMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeCategory = "wallpaper"
-                    }
-                }
-
-                // 5. Gaming
-                Rectangle {
-                    width: 36
-                    height: 36
-                    radius: theme.radiusSmall
-                    color: root.activeCategory === "gaming" ? theme.activeFill : (catGamingMouse.containsMouse ? theme.hoverFill : "transparent")
-                    border.width: 1
-                    border.color: root.activeCategory === "gaming" ? theme.glassBorderStrong : (catGamingMouse.containsMouse ? theme.glassBorderSubtle : "transparent")
-                    scale: catGamingMouse.pressed ? 0.90 : (catGamingMouse.containsMouse ? 1.08 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: ""
-                        color: root.activeCategory === "gaming" ? theme.textStrong : (catGamingMouse.containsMouse ? theme.textStrong : theme.textMuted)
-                        font.pixelSize: 15
-                        renderType: Text.NativeRendering
-                    }
-
-                    MouseArea {
-                        id: catGamingMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeCategory = "gaming"
-                    }
-                }
+            height: 64
+            ActionButton {
+                id: backButton
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                flatSurface: true
+                width: 40
+                accessibleLabel: root.home ? "Controles" : "Voltar aos controles"
+                visible: !root.home
+                glyph: ""
+                onClicked: root.back()
             }
-
-            // Close Button ("X") no canto superior direito
-            Rectangle {
-                id: topCloseButton
-                anchors {
-                    right: parent.right
-                    rightMargin: 16
-                    verticalCenter: parent.verticalCenter
-                }
-                width: 28
-                height: 28
-                radius: 14
-                color: closeMouse.containsMouse ? theme.hoverFill : theme.itemFill
-                border.width: 1
-                border.color: theme.glassBorderSubtle
-                z: 100
-
-                Text {
-                    anchors.centerIn: parent
-                    text: ""
-                    color: theme.textStrong
-                    font.pixelSize: 11
-                    renderType: Text.NativeRendering
-                }
-
-                MouseArea {
-                    id: closeMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: if (root.goBack) root.goBack()
-                }
+            Text {
+                x: 23
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.home
+                text: ""
+                font.family: theme.symbolFont
+                font.pixelSize: 21
+                color: theme.focusColor
             }
-
+            Text {
+                x: 58
+                width: Math.max(0, parent.width - (clockLabel.visible ? 200 : 120))
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.titles[root.activeCategory] || "Controles"
+                elide: Text.ElideRight
+                font.pixelSize: 23
+                font.weight: Font.DemiBold
+                color: theme.textStrong
+            }
+            SystemClock { id: clock; precision: SystemClock.Minutes }
+            Text {
+                id: clockLabel
+                anchors.right: closeButton.left
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.home && parent.width > 340
+                text: Qt.formatTime(clock.date, "hh:mm")
+                font.pixelSize: 17
+                color: theme.textMedium
+            }
+            ActionButton {
+                id: closeButton
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: 40
+                flatSurface: true
+                accessibleLabel: "Fechar controles"
+                glyph: ""
+                onClicked: root.goBack()
+            }
             Rectangle {
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    bottom: parent.bottom
-                }
+                visible: !root.home
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width - 40
                 height: 1
-                color: theme.separator
+                color: theme.glassBorder
             }
         }
 
@@ -566,22 +371,46 @@ Item {
         Item {
             id: mainContentArea
             width: parent.width
-            height: parent.height - topTabBar.height
+            height: Math.max(0, parent.height - topTabBar.height)
             clip: true
 
             Item {
                 id: tabContentWrapper
                 anchors.fill: parent
-                anchors.margins: 14
+                anchors.margins: 20
+                anchors.topMargin: 6
+                anchors.bottomMargin: 10
 
+                ControlsPage {
+                    id: controls
+                    anchors.fill: parent
+                    visible: ["home", "sound", "power"].includes(root.activeCategory)
+                    category: root.activeCategory
+                    audio: root.aud
+                    network: root.net
+                    bluetooth: root.bt
+                    appearance: root.appearance
+                    userProfile: root.prof
+                    onNavigate: tab => root.categoryRequested(tab)
+                    onSearch: root.searchRequested()
+                    onLock: root.lockScreen()
+                    onPower: (title, description, command, icon) => root.requestConfirm(title, description, command, icon)
+                }
 
-                // =============================================================
-                // TAB CONTENT 0: HOME SETTINGS
-                // =============================================================
+                Loader {
+                    anchors.fill: parent
+                    active: root.visible && root.enabled && ["wifi", "bluetooth"].includes(root.activeCategory)
+                    sourceComponent: ConnectionList {
+                        network: root.net
+                        bluetooth: root.bt
+                        wifi: root.activeCategory === "wifi"
+                    }
+                }
+
                 Item {
                     id: homeTabContent
                     anchors.fill: parent
-                    visible: root.activeCategory === "home"
+                    visible: ["profile", "calendar"].includes(root.activeCategory)
 
                     property var currentTime: new Date()
                     property int currentDay: currentTime.getDate()
@@ -708,6 +537,7 @@ Item {
                             // =========================================================
                             Rectangle {
                                 id: welcomeCard
+                                visible: root.activeCategory === "profile"
                                 width: parent.width
                                 implicitHeight: welcomeContentCol.implicitHeight + 16
                                 radius: theme.radiusItem
@@ -875,7 +705,7 @@ Item {
                                             Behavior on scale {
                                                 NumberAnimation {
                                                     duration: theme.animDurationFast
-                                                    easing.type: Easing.OutBack
+                                                    easing.type: root.appearance?.reduceMotion ? Easing.Linear : Easing.OutBack
                                                     easing.overshoot: theme.buttonOvershoot
                                                 }
                                             }
@@ -954,13 +784,13 @@ Item {
                                                         y: root.bannerCropOffset * (parent.height - height)
 
                                                         Behavior on y {
-                                                            enabled: !sliderMouse.drag.active
+                                                            enabled: !bannerSliderMouse.drag.active
                                                             NumberAnimation { duration: theme.animDurationFast }
                                                         }
                                                     }
 
                                                     MouseArea {
-                                                        id: sliderMouse
+                                                        id: bannerSliderMouse
                                                         anchors.fill: parent
                                                         hoverEnabled: true
                                                         cursorShape: Qt.PointingHandCursor
@@ -1045,7 +875,7 @@ Item {
                                             Behavior on scale {
                                                 NumberAnimation {
                                                     duration: theme.animDurationFast
-                                                    easing.type: Easing.OutBack
+                                                    easing.type: root.appearance?.reduceMotion ? Easing.Linear : Easing.OutBack
                                                     easing.overshoot: theme.buttonOvershoot
                                                 }
                                             }
@@ -1171,6 +1001,7 @@ Item {
                             // =========================================================
                             Rectangle {
                                 id: dateTimeCalendarCard
+                                visible: root.activeCategory === "calendar"
                                 width: parent.width
                                 implicitHeight: dtCalCol.implicitHeight + theme.spacingLg * 2
                                 radius: theme.radiusItem
@@ -1284,12 +1115,14 @@ Item {
                                             Repeater {
                                                 model: ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"]
                                                 Item {
+                                                    id: weekday
+                                                    required property var modelData
                                                     width: parent.width / 7
                                                     height: 18
                                                     Text {
                                                         renderType: Text.NativeRendering
                                                         anchors.centerIn: parent
-                                                        text: modelData
+                                                        text: weekday.modelData
                                                         color: theme.textSubtle
                                                         font.pixelSize: 10
                                                         font.weight: Font.DemiBold
@@ -1317,6 +1150,8 @@ Item {
                                                 model: homeTabContent.calendarDays
 
                                                 Item {
+                                                    id: calDay
+                                                    required property var modelData
                                                     width: calGrid.width / 7
                                                     height: 26
 
@@ -1325,17 +1160,17 @@ Item {
                                                         width: 24
                                                         height: 24
                                                         radius: 12
-                                                        color: modelData.isToday ? theme.textStrong : "transparent"
+                                                        color: calDay.modelData.isToday ? theme.textStrong : "transparent"
 
                                                         Text {
                                                             renderType: Text.NativeRendering
                                                             anchors.centerIn: parent
-                                                            text: modelData.day
-                                                            color: modelData.isToday
+                                                            text: calDay.modelData.day
+                                                            color: calDay.modelData.isToday
                                                                 ? theme.glassFillDark
-                                                                : (modelData.isCurrent ? theme.textStrong : theme.textSubtle)
+                                                                : (calDay.modelData.isCurrent ? theme.textStrong : theme.textSubtle)
                                                             font.pixelSize: 11
-                                                            font.weight: modelData.isToday ? Font.Bold : (modelData.isCurrent ? Font.Medium : Font.Normal)
+                                                            font.weight: calDay.modelData.isToday ? Font.Bold : (calDay.modelData.isCurrent ? Font.Medium : Font.Normal)
                                                         }
                                                     }
                                                 }
@@ -1350,6 +1185,7 @@ Item {
                             // =========================================================
                             Rectangle {
                                 id: gamingRowCard
+                                visible: root.activeCategory === "profile"
                                 width: parent.width
                                 implicitHeight: homeGamingRowCol.implicitHeight + theme.spacingMd * 2
                                 radius: theme.radiusItem
@@ -1411,7 +1247,7 @@ Item {
 
                                             Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
                                             Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
+                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: root.appearance?.reduceMotion ? Easing.Linear : Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
 
                                             Row {
                                                 anchors.centerIn: parent
@@ -1471,7 +1307,7 @@ Item {
 
                                             Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
                                             Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
+                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: root.appearance?.reduceMotion ? Easing.Linear : Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
 
                                             Row {
                                                 anchors.centerIn: parent
@@ -1531,7 +1367,7 @@ Item {
 
                                             Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
                                             Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
+                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: root.appearance?.reduceMotion ? Easing.Linear : Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
 
                                             Row {
                                                 anchors.centerIn: parent
@@ -1591,7 +1427,7 @@ Item {
 
                                             Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
                                             Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
+                                            Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: root.appearance?.reduceMotion ? Easing.Linear : Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
 
                                             Row {
                                                 anchors.centerIn: parent
@@ -1646,6 +1482,7 @@ Item {
                             // =========================================================
                             Rectangle {
                                 width: parent.width
+                                visible: root.activeCategory === "profile"
                                 implicitHeight: topBarColorRow.implicitHeight + (theme.spacingMd * 2)
                                 radius: theme.radiusSmall
                                 color: theme.itemFill
@@ -1708,12 +1545,13 @@ Item {
                     // 3. Fixed Bottom Bar (Energy + System Info + Kernel)
                     Item {
                         id: homeBottomBar
+                        visible: root.activeCategory === "profile"
                         anchors {
                             left: parent.left
                             right: parent.right
                             bottom: parent.bottom
                         }
-                        height: 40
+                        height: visible ? 40 : 0
                         z: 20
 
                         Rectangle {
@@ -1818,1199 +1656,9 @@ Item {
                             }
                         }
 
-                        // Right: Power Action Buttons (Bloquear, Encerrar sessão, Reiniciar, Desligar)
-                        Row {
-                            anchors {
-                                right: parent.right
-                                verticalCenter: parent.verticalCenter
-                            }
-                            spacing: theme.spacingSm
-
-                            // 1. Bloquear
-                            Rectangle {
-                                width: 32
-                                height: 32
-                                radius: theme.radiusSmall
-                                color: lockBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                border.width: 1
-                                border.color: lockBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                                scale: lockBtnMouse.pressed ? 0.90 : (lockBtnMouse.containsMouse ? 1.15 : 1.0)
-                                transformOrigin: Item.Center
-
-                                Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    anchors.centerIn: parent
-                                    text: ""
-                                    color: lockBtnMouse.containsMouse ? theme.textStrong : theme.textMedium
-                                    font.pixelSize: theme.iconSizeMd
-                                }
-
-                                MouseArea {
-                                    id: lockBtnMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (root.lockScreen) root.lockScreen()
-                                    }
-                                }
-                            }
-
-                            // 2. Encerrar Sessão
-                            Rectangle {
-                                width: 32
-                                height: 32
-                                radius: theme.radiusSmall
-                                color: logoutBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                border.width: 1
-                                border.color: logoutBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                                scale: logoutBtnMouse.pressed ? 0.90 : (logoutBtnMouse.containsMouse ? 1.15 : 1.0)
-                                transformOrigin: Item.Center
-
-                                Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    anchors.centerIn: parent
-                                    text: ""
-                                    color: logoutBtnMouse.containsMouse ? theme.textStrong : theme.textMedium
-                                    font.pixelSize: theme.iconSizeMd
-                                }
-
-                                MouseArea {
-                                    id: logoutBtnMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.confirmPowerAction("Encerrar Sessão", "Deseja realmente encerrar a sessão do usuário?", "hyprctl dispatch exit || loginctl terminate-user $USER", "")
-                                    }
-                                }
-                            }
-
-                            // 3. Reiniciar
-                            Rectangle {
-                                width: 32
-                                height: 32
-                                radius: theme.radiusSmall
-                                color: rebootBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                border.width: 1
-                                border.color: rebootBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                                scale: rebootBtnMouse.pressed ? 0.90 : (rebootBtnMouse.containsMouse ? 1.15 : 1.0)
-                                transformOrigin: Item.Center
-
-                                Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    anchors.centerIn: parent
-                                    text: ""
-                                    color: rebootBtnMouse.containsMouse ? theme.textStrong : theme.textMedium
-                                    font.pixelSize: theme.iconSizeMd
-                                }
-
-                                MouseArea {
-                                    id: rebootBtnMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.confirmPowerAction("Reiniciar Sistema", "Deseja realmente reiniciar o computador?", "systemctl reboot", "")
-                                    }
-                                }
-                            }
-
-                            // 4. Desligar
-                            Rectangle {
-                                width: 32
-                                height: 32
-                                radius: theme.radiusSmall
-                                color: poweroffBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                border.width: 1
-                                border.color: poweroffBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                                scale: poweroffBtnMouse.pressed ? 0.90 : (poweroffBtnMouse.containsMouse ? 1.15 : 1.0)
-                                transformOrigin: Item.Center
-
-                                Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on border.color { ColorAnimation { duration: theme.animDurationFast } }
-                                Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack; easing.overshoot: theme.buttonOvershoot } }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    anchors.centerIn: parent
-                                    text: ""
-                                    color: poweroffBtnMouse.containsMouse ? theme.textStrong : theme.textMedium
-                                    font.pixelSize: theme.iconSizeMd
-                                }
-
-                                MouseArea {
-                                    id: poweroffBtnMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.confirmPowerAction("Desligar Sistema", "Deseja realmente desligar o computador agora?", "systemctl poweroff", "")
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
-                // =============================================================
-                // TAB CONTENT 1: WI-FI SETTINGS
-                // =============================================================
-                Column {
-                    anchors.fill: parent
-                    visible: root.activeCategory === "wifi"
-                    spacing: theme.spacingMd
-
-                    Rectangle {
-                        width: parent.width
-                        height: 52
-                        radius: theme.radiusItem
-                        color: theme.itemFill
-                        border.width: 1
-                        border.color: theme.glassBorderSubtle
-
-                        Item {
-                            anchors.fill: parent
-                            anchors.leftMargin: theme.spacingMd
-                            anchors.rightMargin: theme.spacingMd
-
-                            Row {
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: theme.spacingMd
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    text: ""
-                                    color: root.net && root.net.enabled ? theme.textStrong : theme.textMuted
-                                    font.pixelSize: theme.iconSizeLg
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-
-                                Column {
-                                    width: 320
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 1
-
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        text: root.net && root.net.enabled ? "Wi-Fi Habilitado" : "Wi-Fi Desativado"
-                                        color: theme.textStrong
-                                        font.pixelSize: theme.fontSizeSm
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        text: root.net && root.net.available ? (root.net.ssid ? ("Conectado em " + root.net.ssid + (root.net.currentIp ? " (" + root.net.currentIp + ")" : "")) : "Procurando redes...") : "Sem conexão ativa"
-                                        color: theme.textMuted
-                                        font.pixelSize: theme.fontSizeXs
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-
-                            Row {
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: theme.spacingSm
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 32
-                                    height: 32
-                                    radius: theme.radiusSmall
-                                    color: scanBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                    border.width: 1
-                                    border.color: scanBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                                    visible: Boolean(root.net && root.net.enabled)
-
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        anchors.centerIn: parent
-                                        text: ""
-                                        color: root.net && root.net.isScanning ? theme.accent : theme.textMedium
-                                        font.pixelSize: theme.iconSizeSm
-                                    }
-
-                                    MouseArea {
-                                        id: scanBtnMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.net) root.net.scanNetworks(true)
-                                    }
-                                }
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 38
-                                    height: 22
-                                    radius: 11
-                                    color: root.net && root.net.enabled ? theme.textStrong : theme.glassFillDark
-                                    border.width: 1
-                                    border.color: theme.glassBorderSubtle
-
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        x: root.net && root.net.enabled ? parent.width - width - 2 : 2
-                                        width: 18
-                                        height: 18
-                                        radius: 9
-                                        color: root.net && root.net.enabled ? theme.glassFillDark : theme.textMuted
-
-                                        Behavior on x {
-                                            NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.net) root.net.toggle()
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Column {
-                        width: parent.width
-                        height: parent.height - 52 - theme.spacingMd
-                        spacing: theme.spacingSm
-                        visible: Boolean(root.net && root.net.enabled)
-
-                        SectionHeader { title: "Redes Disponíveis" }
-
-                        Flickable {
-                            width: parent.width
-                            height: parent.height - 22 - theme.spacingSm
-                            contentWidth: width
-                            contentHeight: wifiListCol.implicitHeight + 20
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            Column {
-                                id: wifiListCol
-                                width: parent.width
-                                spacing: 6
-
-                                Repeater {
-                                    model: root.net ? root.net.availableNetworks : []
-
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: wifiListCol.width
-                                        implicitHeight: isPasswordExpanded ? 96 : 46
-                                        radius: theme.radiusSmall
-                                        color: modelData.inUse ? theme.activeFill : (wifiItemMouse.containsMouse ? theme.hoverFill : theme.itemFill)
-                                        border.width: modelData.inUse ? 2 : 1
-                                        border.color: modelData.inUse ? theme.glassBorderStrong : theme.glassBorderSubtle
-
-                                        readonly property bool isPasswordExpanded: root.selectedWifiSsid === modelData.ssid
-
-                                        Behavior on implicitHeight {
-                                            NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                        }
-
-                                        Column {
-                                            anchors.fill: parent
-                                            anchors.margins: 8
-                                            spacing: 6
-
-                                            Item {
-                                                width: parent.width
-                                                height: 30
-
-                                                Row {
-                                                    anchors.left: parent.left
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    spacing: theme.spacingSm
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: ""
-                                                        color: modelData.inUse ? theme.textStrong : theme.textMedium
-                                                        font.pixelSize: theme.fontSizeSm
-                                                    }
-
-                                                    Column {
-                                                        width: 320
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        spacing: 1
-
-                                                        Row {
-                                                            spacing: 6
-                                                            Text {
-                                                                renderType: Text.NativeRendering
-                                                                text: modelData.ssid
-                                                                color: theme.textStrong
-                                                                font.pixelSize: theme.fontSizeSm
-                                                                font.weight: modelData.inUse ? Font.Bold : Font.Medium
-                                                                elide: Text.ElideRight
-                                                            }
-                                                            Text {
-                                                                renderType: Text.NativeRendering
-                                                                visible: modelData.security && !modelData.security.includes("open")
-                                                                text: ""
-                                                                color: theme.textSubtle
-                                                                font.pixelSize: 10
-                                                                anchors.verticalCenter: parent.verticalCenter
-                                                            }
-                                                        }
-
-                                                        Text {
-                                                            renderType: Text.NativeRendering
-                                                            text: modelData.inUse ? "Conectado • Sinal: " + modelData.signal + "%" : "Sinal: " + modelData.signal + "% • " + (modelData.security || "Aberta")
-                                                            color: theme.textMuted
-                                                            font.pixelSize: theme.fontSizeXs
-                                                        }
-                                                    }
-                                                }
-
-                                                Rectangle {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    anchors.right: parent.right
-                                                    width: modelData.inUse ? 90 : 76
-                                                    height: 28
-                                                    radius: theme.radiusSmall
-                                                    color: btnWifiMouse.containsMouse ? theme.hoverFill : theme.itemFill
-                                                    border.width: 1
-                                                    border.color: theme.glassBorderStrong
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        anchors.centerIn: parent
-                                                        text: modelData.inUse ? "Desconectar" : "Conectar"
-                                                        color: theme.textStrong
-                                                        font.pixelSize: theme.fontSizeXs
-                                                        font.weight: Font.DemiBold
-                                                    }
-
-                                                    MouseArea {
-                                                        id: btnWifiMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            if (modelData.inUse) {
-                                                                root.net.disconnectCurrent()
-                                                            } else if (modelData.security && !modelData.security.toLowerCase().includes("open") && !modelData.security.includes("--")) {
-                                                                if (root.selectedWifiSsid === modelData.ssid) {
-                                                                    root.selectedWifiSsid = ""
-                                                                } else {
-                                                                    root.selectedWifiSsid = modelData.ssid
-                                                                    root.wifiPasswordInput = ""
-                                                                }
-                                                            } else {
-                                                                root.net.connectToNetwork(modelData.ssid, "")
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            Row {
-                                                width: parent.width
-                                                height: 34
-                                                visible: isPasswordExpanded
-                                                spacing: theme.spacingSm
-
-                                                Rectangle {
-                                                    width: parent.width - 150
-                                                    height: 32
-                                                    radius: theme.radiusSmall
-                                                    color: theme.glassFillDark
-                                                    border.width: 1
-                                                    border.color: pwdInput.activeFocus ? theme.glassBorderStrong : theme.glassBorderSubtle
-
-                                                    Row {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 8
-                                                        anchors.rightMargin: 8
-                                                        spacing: 6
-
-                                                        TextInput {
-                                                            renderType: TextInput.NativeRendering
-                                                            id: pwdInput
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            width: parent.width - 28
-                                                            color: theme.textStrong
-                                                            font.pixelSize: theme.fontSizeSm
-                                                            echoMode: root.showPasswordText ? TextInput.Normal : TextInput.Password
-                                                            clip: true
-
-                                                            Text {
-                                                                renderType: Text.NativeRendering
-                                                                anchors.fill: parent
-                                                                text: "Senha da rede..."
-                                                                color: theme.textSubtle
-                                                                font.pixelSize: theme.fontSizeSm
-                                                                visible: !pwdInput.text && !pwdInput.activeFocus
-                                                            }
-
-                                                            onTextChanged: root.wifiPasswordInput = text
-                                                            onAccepted: {
-                                                                root.net.connectToNetwork(modelData.ssid, pwdInput.text)
-                                                                root.selectedWifiSsid = ""
-                                                            }
-                                                        }
-
-                                                        Text {
-                                                            renderType: Text.NativeRendering
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: root.showPasswordText ? "" : ""
-                                                            color: theme.textMuted
-                                                            font.pixelSize: theme.fontSizeXs
-                                                            MouseArea {
-                                                                anchors.fill: parent
-                                                                cursorShape: Qt.PointingHandCursor
-                                                                onClicked: root.showPasswordText = !root.showPasswordText
-                                                            }
-                                                        }
-                                                    }
-                                                }
-
-                                                Rectangle {
-                                                    width: 64
-                                                    height: 32
-                                                    radius: theme.radiusSmall
-                                                    color: submitPwdMouse.containsMouse ? theme.activeFill : theme.itemFill
-                                                    border.width: 1
-                                                    border.color: theme.glassBorderStrong
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        anchors.centerIn: parent
-                                                        text: "OK"
-                                                        color: theme.textStrong
-                                                        font.pixelSize: theme.fontSizeXs
-                                                        font.weight: Font.Bold
-                                                    }
-
-                                                    MouseArea {
-                                                        id: submitPwdMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            root.net.connectToNetwork(modelData.ssid, pwdInput.text)
-                                                            root.selectedWifiSsid = ""
-                                                        }
-                                                    }
-                                                }
-
-                                                Rectangle {
-                                                    width: 64
-                                                    height: 32
-                                                    radius: theme.radiusSmall
-                                                    color: theme.itemFill
-                                                    border.width: 1
-                                                    border.color: theme.glassBorderSubtle
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        anchors.centerIn: parent
-                                                        text: "Cancelar"
-                                                        color: theme.textMuted
-                                                        font.pixelSize: theme.fontSizeXs
-                                                    }
-
-                                                    MouseArea {
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: root.selectedWifiSsid = ""
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: wifiItemMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            z: -1
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // =============================================================
-                // TAB CONTENT 2: BLUETOOTH SETTINGS
-                // =============================================================
-                Column {
-                    anchors.fill: parent
-                    visible: root.activeCategory === "bluetooth"
-                    spacing: theme.spacingMd
-
-                    Rectangle {
-                        width: parent.width
-                        height: 52
-                        radius: theme.radiusItem
-                        color: theme.itemFill
-                        border.width: 1
-                        border.color: theme.glassBorderSubtle
-
-                        Item {
-                            anchors.fill: parent
-                            anchors.leftMargin: theme.spacingMd
-                            anchors.rightMargin: theme.spacingMd
-
-                            Row {
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: theme.spacingMd
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    text: ""
-                                    color: root.bt && root.bt.enabled ? theme.textStrong : theme.textMuted
-                                    font.pixelSize: theme.iconSizeLg
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-
-                                Column {
-                                    width: 320
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 1
-
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        text: root.bt && root.bt.enabled ? "Bluetooth Habilitado" : "Bluetooth Desativado"
-                                        color: theme.textStrong
-                                        font.pixelSize: theme.fontSizeSm
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        text: root.bt && root.bt.hasConnectedDevices ? (root.bt.connectedDevices.join(", ")) : (root.bt && root.bt.enabled ? "Pronto para parear novos dispositivos" : "Adaptador desligado")
-                                        color: theme.textMuted
-                                        font.pixelSize: theme.fontSizeXs
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-
-                            Row {
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: theme.spacingSm
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 32
-                                    height: 32
-                                    radius: theme.radiusSmall
-                                    color: btScanBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                    border.width: 1
-                                    border.color: btScanBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                                    visible: Boolean(root.bt && root.bt.enabled)
-
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        anchors.centerIn: parent
-                                        text: ""
-                                        color: root.bt && root.bt.isScanning ? theme.accent : theme.textMedium
-                                        font.pixelSize: theme.iconSizeSm
-                                    }
-
-                                    MouseArea {
-                                        id: btScanBtnMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (root.bt) {
-                                                if (root.bt.isScanning) root.bt.stopScan()
-                                                else root.bt.startScan()
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 38
-                                    height: 22
-                                    radius: 11
-                                    color: root.bt && root.bt.enabled ? theme.textStrong : theme.glassFillDark
-                                    border.width: 1
-                                    border.color: theme.glassBorderSubtle
-
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        x: root.bt && root.bt.enabled ? parent.width - width - 2 : 2
-                                        width: 18
-                                        height: 18
-                                        radius: 9
-                                        color: root.bt && root.bt.enabled ? theme.glassFillDark : theme.textMuted
-
-                                        Behavior on x {
-                                            NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.bt) root.bt.toggle()
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Column {
-                        width: parent.width
-                        height: parent.height - 52 - theme.spacingMd
-                        spacing: theme.spacingSm
-                        visible: Boolean(root.bt && root.bt.enabled)
-
-                        Flickable {
-                            width: parent.width
-                            height: parent.height
-                            contentWidth: width
-                            contentHeight: btContentCol.implicitHeight + 20
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            Column {
-                                id: btContentCol
-                                width: parent.width
-                                spacing: theme.spacingSm
-
-                                SectionHeader { title: "Dispositivos Pareados" }
-
-                                Repeater {
-                                    model: root.bt ? root.bt.pairedDevices : []
-
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: btContentCol.width
-                                        height: 46
-                                        radius: theme.radiusSmall
-                                        color: modelData.connected ? theme.activeFill : (btItemMouse.containsMouse ? theme.hoverFill : theme.itemFill)
-                                        border.width: modelData.connected ? 2 : 1
-                                        border.color: modelData.connected ? theme.glassBorderStrong : theme.glassBorderSubtle
-
-                                        Item {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 12
-                                            anchors.rightMargin: 12
-
-                                            Row {
-                                                anchors.left: parent.left
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                spacing: theme.spacingSm
-
-                                                Text {
-                                                    renderType: Text.NativeRendering
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: modelData.icon || ""
-                                                    color: modelData.connected ? theme.textStrong : theme.textMedium
-                                                    font.pixelSize: theme.iconSizeMd
-                                                }
-
-                                                Column {
-                                                    width: 320
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    spacing: 1
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        text: modelData.name || modelData.mac
-                                                        color: theme.textStrong
-                                                        font.pixelSize: theme.fontSizeSm
-                                                        font.weight: modelData.connected ? Font.Bold : Font.Medium
-                                                        elide: Text.ElideRight
-                                                    }
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        text: modelData.connected ? "Conectado" : "Desconectado"
-                                                        color: modelData.connected ? theme.textStrong : theme.textMuted
-                                                        font.pixelSize: theme.fontSizeXs
-                                                    }
-                                                }
-                                            }
-
-                                            Row {
-                                                anchors.right: parent.right
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                spacing: 6
-
-                                                Rectangle {
-                                                    width: modelData.connected ? 90 : 76
-                                                    height: 28
-                                                    radius: theme.radiusSmall
-                                                    color: connBtnMouse.containsMouse ? theme.hoverFill : theme.itemFill
-                                                    border.width: 1
-                                                    border.color: theme.glassBorderStrong
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        anchors.centerIn: parent
-                                                        text: modelData.connected ? "Desconectar" : "Conectar"
-                                                        color: theme.textStrong
-                                                        font.pixelSize: theme.fontSizeXs
-                                                        font.weight: Font.DemiBold
-                                                    }
-
-                                                    MouseArea {
-                                                        id: connBtnMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            if (modelData.connected) root.bt.disconnectDevice(modelData.mac)
-                                                            else root.bt.connectDevice(modelData.mac)
-                                                        }
-                                                    }
-                                                }
-
-                                                Rectangle {
-                                                    width: 28
-                                                    height: 28
-                                                    radius: theme.radiusSmall
-                                                    color: rmBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                                    border.width: 1
-                                                    border.color: rmBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        anchors.centerIn: parent
-                                                        text: ""
-                                                        color: rmBtnMouse.containsMouse ? theme.textStrong : theme.textSubtle
-                                                        font.pixelSize: theme.fontSizeXs
-                                                    }
-
-                                                    MouseArea {
-                                                        id: rmBtnMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: root.bt.removeDevice(modelData.mac)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: btItemMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            z: -1
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    visible: !root.bt || root.bt.pairedDevices.length === 0
-                                    text: "Nenhum dispositivo Bluetooth pareado."
-                                    color: theme.textMuted
-                                    font.pixelSize: theme.fontSizeXs
-                                    topPadding: 4
-                                    bottomPadding: 4
-                                }
-
-                                Item { width: parent.width; height: 8 }
-
-                                SectionHeader { title: "Dispositivos Disponíveis" }
-
-                                Repeater {
-                                    model: root.bt ? root.bt.discoveredDevices : []
-
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: btContentCol.width
-                                        height: 44
-                                        radius: theme.radiusSmall
-                                        color: discMouse.containsMouse ? theme.hoverFill : theme.itemFill
-                                        border.width: 1
-                                        border.color: theme.glassBorderSubtle
-
-                                        Item {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 12
-                                            anchors.rightMargin: 12
-
-                                            Row {
-                                                anchors.left: parent.left
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                spacing: theme.spacingSm
-
-                                                Text {
-                                                    renderType: Text.NativeRendering
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: modelData.icon || ""
-                                                    color: theme.textMedium
-                                                    font.pixelSize: theme.iconSizeMd
-                                                }
-
-                                                Column {
-                                                    width: 320
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    spacing: 1
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        text: modelData.name || modelData.mac
-                                                        color: theme.textStrong
-                                                        font.pixelSize: theme.fontSizeSm
-                                                        font.weight: Font.Medium
-                                                        elide: Text.ElideRight
-                                                    }
-
-                                                    Text {
-                                                        renderType: Text.NativeRendering
-                                                        text: modelData.mac
-                                                        color: theme.textMuted
-                                                        font.pixelSize: theme.fontSizeXs
-                                                    }
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                anchors.right: parent.right
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: 72
-                                                height: 28
-                                                radius: theme.radiusSmall
-                                                color: pairBtnMouse.containsMouse ? theme.activeFill : theme.itemFill
-                                                border.width: 1
-                                                border.color: theme.glassBorderStrong
-
-                                                Text {
-                                                    renderType: Text.NativeRendering
-                                                    anchors.centerIn: parent
-                                                    text: "Parear"
-                                                    color: theme.textStrong
-                                                    font.pixelSize: theme.fontSizeXs
-                                                    font.weight: Font.DemiBold
-                                                }
-
-                                                MouseArea {
-                                                    id: pairBtnMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: root.bt.pairDevice(modelData.mac)
-                                                }
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: discMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            z: -1
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    visible: Boolean(root.bt && root.bt.isScanning && root.bt.discoveredDevices.length === 0)
-                                    text: "Escaneando dispositivos próximos..."
-                                    color: theme.textMuted
-                                    font.pixelSize: theme.fontSizeXs
-                                    topPadding: 4
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // =============================================================
-                // TAB CONTENT: SOUND SETTINGS
-                // =============================================================
-                Column {
-                    anchors.fill: parent
-                    visible: root.activeCategory === "sound"
-                    spacing: theme.spacingMd
-
-                    // Card 1: Master Volume Slider
-                    Rectangle {
-                        width: parent.width
-                        height: 72
-                        radius: theme.radiusItem
-                        color: theme.itemFill
-                        border.width: 1
-                        border.color: theme.glassBorderSubtle
-
-                        Column {
-                            anchors.fill: parent
-                            anchors.margins: theme.spacingMd
-                            spacing: theme.spacingSm
-
-                            Row {
-                                width: parent.width
-                                spacing: theme.spacingSm
-
-                                Rectangle {
-                                    width: 26
-                                    height: 26
-                                    radius: theme.radiusSmall
-                                    color: soundMuteBtnMouse.containsMouse ? theme.hoverFill : "transparent"
-                                    border.width: 1
-                                    border.color: soundMuteBtnMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                                    scale: soundMuteBtnMouse.pressed ? 0.90 : 1.0
-
-                                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-                                    Behavior on scale { NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutBack } }
-
-                                    Text {
-                                        renderType: Text.NativeRendering
-                                        anchors.centerIn: parent
-                                        text: root.aud ? root.aud.icon : ""
-                                        color: root.aud && root.aud.muted ? theme.indicatorInactive : theme.textStrong
-                                        font.pixelSize: theme.fontSizeMd
-                                    }
-
-                                    MouseArea {
-                                        id: soundMuteBtnMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.aud) root.aud.toggleMute()
-                                    }
-                                }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "Volume de Saída"
-                                    color: theme.textStrong
-                                    font.pixelSize: theme.fontSizeSm
-                                    font.weight: Font.DemiBold
-                                }
-
-                                Item {
-                                    width: Math.max(10, parent.width - 26 - 120 - 50 - (theme.spacingSm * 3))
-                                    height: 1
-                                }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 50
-                                    horizontalAlignment: Text.AlignRight
-                                    text: (root.aud ? root.aud.volume : 0) + "%"
-                                    color: root.aud && root.aud.muted ? theme.textMuted : theme.textStrong
-                                    font.pixelSize: theme.fontSizeSubmenuTitle
-                                    font.weight: Font.Bold
-                                }
-                            }
-
-                            // Slider Bar
-                            Item {
-                                id: mainVolumeSlider
-                                width: parent.width
-                                height: 20
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width
-                                    height: 6
-                                    radius: 3
-                                    color: theme.glassFillDark
-                                    border.width: 1
-                                    border.color: theme.glassBorderSubtle
-
-                                    Rectangle {
-                                        anchors {
-                                            left: parent.left
-                                            top: parent.top
-                                            bottom: parent.bottom
-                                        }
-                                        width: Math.max(0, Math.min(parent.width, parent.width * (root.aud ? root.aud.volumeRatio : 0)))
-                                        radius: 3
-                                        color: root.aud && root.aud.muted ? theme.indicatorInactive : theme.textStrong
-
-                                        Behavior on width {
-                                            NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: Math.max(0, Math.min(mainVolumeSlider.width - width, (mainVolumeSlider.width - width) * (root.aud ? root.aud.volumeRatio : 0)))
-                                    width: 16
-                                    height: 16
-                                    radius: 8
-                                    color: theme.textStrong
-                                    border.width: 1
-                                    border.color: theme.glassFillDark
-
-                                    Behavior on x {
-                                        NumberAnimation { duration: theme.animDurationFast; easing.type: Easing.OutCubic }
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-
-                                    function updateVolume(mouseX) {
-                                        const ratio = Math.max(0, Math.min(1.0, mouseX / mainVolumeSlider.width))
-                                        if (root.aud) root.aud.setVolume(ratio)
-                                    }
-
-                                    onClicked: mouse => updateVolume(mouse.x)
-                                    onPositionChanged: mouse => {
-                                        if (pressed) updateVolume(mouse.x)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Section 2: Output Devices
-                    SectionHeader { title: "Dispositivos de Saída" }
-
-                    Flickable {
-                        width: parent.width
-                        height: parent.height - 72 - 22 - (theme.spacingMd * 2)
-                        contentWidth: width
-                        contentHeight: soundDevicesCol.implicitHeight + 20
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        Column {
-                            id: soundDevicesCol
-                            width: parent.width
-                            spacing: 6
-
-                            Repeater {
-                                model: root.aud ? root.aud.availableSinks : []
-
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: soundDevicesCol.width
-                                    height: 52
-                                    radius: theme.radiusSmall
-                                    color: modelData.isDefault ? theme.activeFill : (sinkItemMouse.containsMouse ? theme.hoverFill : theme.itemFill)
-                                    border.width: modelData.isDefault ? 2 : 1
-                                    border.color: modelData.isDefault ? theme.glassBorderStrong : theme.glassBorderSubtle
-
-                                    Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
-
-                                    Item {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: theme.spacingMd
-                                        anchors.rightMargin: theme.spacingMd
-
-                                        Row {
-                                            anchors.left: parent.left
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            spacing: theme.spacingMd
-
-                                            Text {
-                                                renderType: Text.NativeRendering
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: modelData.icon || ""
-                                                color: modelData.isDefault ? theme.textStrong : theme.textMedium
-                                                font.pixelSize: theme.fontSizeLg
-                                            }
-
-                                            Column {
-                                                width: 380
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                spacing: 2
-
-                                                Text {
-                                                    renderType: Text.NativeRendering
-                                                    width: parent.width
-                                                    text: modelData.name
-                                                    color: theme.textStrong
-                                                    font.pixelSize: theme.fontSizeSm
-                                                    font.weight: modelData.isDefault ? Font.Bold : Font.Medium
-                                                    elide: Text.ElideRight
-                                                }
-
-                                                Text {
-                                                    renderType: Text.NativeRendering
-                                                    text: modelData.isDefault ? "Saída de áudio padrão ativa" : "Disponível para reprodução"
-                                                    color: theme.textMuted
-                                                    font.pixelSize: theme.fontSizeXs
-                                                }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: modelData.isDefault ? 94 : 80
-                                            height: 28
-                                            radius: theme.radiusSmall
-                                            color: modelData.isDefault ? theme.activeFill : (sinkItemMouse.containsMouse ? theme.hoverFill : theme.itemFill)
-                                            border.width: 1
-                                            border.color: modelData.isDefault ? theme.glassBorderStrong : theme.glassBorderSubtle
-
-                                            Row {
-                                                anchors.centerIn: parent
-                                                spacing: 4
-
-                                                Text {
-                                                    renderType: Text.NativeRendering
-                                                    visible: modelData.isDefault
-                                                    text: ""
-                                                    color: theme.textStrong
-                                                    font.pixelSize: 10
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                }
-
-                                                Text {
-                                                    renderType: Text.NativeRendering
-                                                    text: modelData.isDefault ? "Padrão" : "Selecionar"
-                                                    color: theme.textStrong
-                                                    font.pixelSize: theme.fontSizeXs
-                                                    font.weight: Font.DemiBold
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: sinkItemMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (root.aud) root.aud.setDefaultSink(modelData.id)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // =============================================================
                 // TAB CONTENT 3: WALLPAPER HANDLER
                 // =============================================================
                 Row {
@@ -3063,7 +1711,7 @@ Item {
                                         visible: !wpSearchField.text && !wpSearchField.activeFocus
                                     }
 
-                                    Keys.onEscapePressed: if (root.goBack) root.goBack()
+                                    Keys.onEscapePressed: root.back()
                                 }
                             }
                         }
@@ -3089,6 +1737,8 @@ Item {
                             }
 
                             delegate: Item {
+                                id: wpTile
+                                required property var modelData
                                 width: wpGalleryGrid.cellWidth
                                 height: wpGalleryGrid.cellHeight
 
@@ -3100,9 +1750,9 @@ Item {
                                     anchors.fill: parent
                                     anchors.margins: 4
                                     radius: theme.radiusItem
-                                    color: isSelected ? theme.activeFill : (wpCardMouse.containsMouse ? theme.hoverFill : theme.itemFill)
-                                    border.width: isSelected ? 2 : 1
-                                    border.color: isSelected ? theme.glassBorderStrong : theme.glassBorderSubtle
+                                    color: wpTile.isSelected ? theme.activeFill : (wpCardMouse.containsMouse ? theme.hoverFill : theme.itemFill)
+                                    border.width: wpTile.isSelected ? 2 : 1
+                                    border.color: wpTile.isSelected ? theme.glassBorderStrong : theme.glassBorderSubtle
 
                                     Behavior on color { ColorAnimation { duration: theme.animDurationFast } }
 
@@ -3119,7 +1769,7 @@ Item {
                                                 id: thumbImg
                                                 anchors.fill: parent
                                                 fillMode: Image.PreserveAspectCrop
-                                                source: itemData.preview ? ("file://" + itemData.preview) : ""
+                                                source: wpTile.itemData.preview ? ("file://" + wpTile.itemData.preview) : ""
                                                 asynchronous: true
                                                 visible: status === Image.Ready
                                                 layer.enabled: true
@@ -3156,7 +1806,7 @@ Item {
                                             }
 
                                             Rectangle {
-                                                visible: isActive
+                                                visible: wpTile.isActive
                                                 anchors.top: parent.top
                                                 anchors.left: parent.left
                                                 anchors.margins: 3
@@ -3179,10 +1829,10 @@ Item {
                                         Text {
                                             renderType: Text.NativeRendering
                                             width: parent.width
-                                            text: itemData.title || itemData.id
-                                            color: isSelected ? theme.textStrong : theme.textMedium
+                                            text: wpTile.itemData.title || wpTile.itemData.id
+                                            color: wpTile.isSelected ? theme.textStrong : theme.textMedium
                                             font.pixelSize: theme.fontSizeXs
-                                            font.weight: isSelected ? Font.DemiBold : Font.Medium
+                                            font.weight: wpTile.isSelected ? Font.DemiBold : Font.Medium
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -3193,7 +1843,7 @@ Item {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            if (root.wp) root.wp.selectWallpaper(itemData.id)
+                                            if (root.wp) root.wp.selectWallpaper(wpTile.itemData.id)
                                         }
                                     }
                                 }
@@ -3362,6 +2012,7 @@ Item {
 
                                             delegate: Item {
                                                 width: parent.width
+                                                required property var modelData
                                                 height: modelData.type === "bool" ? 38 : (modelData.type === "slider" ? 54 : 38)
                                                 readonly property var propData: modelData
 
@@ -3565,8 +2216,9 @@ Item {
 
                     GamingSettingsBarView {
                         anchors.fill: parent
+                        reduceMotion: root.appearance?.reduceMotion ?? false
                         gaming: root.game
-                        goBack: () => root.activeCategory = "home"
+                        goBack: () => root.categoryRequested("home")
                     }
                 }
             }

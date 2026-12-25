@@ -6,7 +6,9 @@ QtObject {
     id: root
 
     readonly property bool enabled: Networking.wifiEnabled
+    readonly property var deviceModel: Networking.devices
     readonly property bool hardwareEnabled: Networking.wifiHardwareEnabled
+        && deviceModel.values.some(device => device.type === DeviceType.Wifi)
     readonly property bool available: hardwareEnabled && enabled
     property string ssid: ""
     property int currentSignal: 0
@@ -18,53 +20,71 @@ QtObject {
     property bool isConnecting: false
     property string lastError: ""
 
-    readonly property string label: available ? (ssid !== "" ? ssid : "Conectado") : "Desconectado"
+    property string actionTarget: ""
+    property string actionType: ""
+    property string scanError: ""
+    readonly property string label: !hardwareEnabled ? "Wi-Fi indisponível" : !enabled ? "Wi-Fi desligado"
+        : isConnecting ? "Aguarde…" : ssid || "Desconectado"
 
-    function toggle() {
-        Networking.wifiEnabled = !Networking.wifiEnabled
-        refresh()
-        if (Networking.wifiEnabled) {
+    function dismissNotice() {
+        if (isConnecting) return
+        lastError = ""
+        actionType = ""
+        actionTarget = ""
+    }
+
+    onAvailableChanged: {
+        if (!available) {
+            availableNetworks = []
+            dismissNotice()
+            scanError = ""
+            ssid = ""
+            activeDevice = ""
+            currentIp = ""
+            currentSignal = 0
+            currentSecurity = ""
+        } else {
+            refresh()
             scanNetworks(true)
         }
     }
 
+    function toggle() {
+        if (hardwareEnabled && !isConnecting) Networking.wifiEnabled = !enabled
+    }
+
     function refresh() {
-        if (!wifiActiveProc.running) {
-            wifiActiveProc.running = true
-        }
+        if (available && !wifiActiveProc.running) wifiActiveProc.running = true
     }
 
     function scanNetworks(force) {
-        if (root.isScanning) return
-        root.isScanning = true
+        if (!available || isScanning || isConnecting) return
+        scanError = ""
+        isScanning = true
         scanProc.buffer = ""
-        scanProc.command = force ? ["nmcli", "-t", "-e", "yes", "-f", "IN-USE,BSSID,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"]
-                                 : ["nmcli", "-t", "-e", "yes", "-f", "IN-USE,BSSID,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"]
-        scanProc.running = true
+        scanProc.exec(["nmcli", "-t", "-e", "yes", "-f", "IN-USE,BSSID,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", force ? "yes" : "no"])
+    }
+
+    function runAction(kind, target, args, password) {
+        if (!available || !target || isConnecting || isScanning) return
+        actionTarget = target
+        actionType = kind
+        lastError = ""
+        isConnecting = true
+        actionProc.pendingPassword = password || ""
+        actionProc.stdinEnabled = !!password
+        actionProc.exec(args)
     }
 
     function connectToNetwork(targetSsid, password) {
-        if (!targetSsid || root.isConnecting) return
-        root.isConnecting = true
-        root.lastError = ""
-        
-        let args = ["nmcli"]
-        if (password && password.trim() !== "") {
-            args.push("--ask")
-        }
+        const args = ["nmcli", "--wait", "30"]
+        if (password) args.push("--ask")
         args.push("dev", "wifi", "connect", targetSsid)
-        
-        connectProc.targetSsid = targetSsid
-        connectProc.command = args
-        connectProc.buffer = ""
-        connectProc.pendingPassword = (password || "").trim()
-        connectProc.exec(args)
+        runAction("connect", targetSsid, args, password)
     }
 
     function disconnectCurrent() {
-        if (!root.activeDevice) return
-        disconnProc.command = ["nmcli", "device", "disconnect", root.activeDevice]
-        disconnProc.running = true
+        if (activeDevice) runAction("disconnect", ssid, ["nmcli", "device", "disconnect", activeDevice])
     }
 
     function parseNmcliFields(line) {
@@ -84,9 +104,7 @@ QtObject {
     }
 
     function forgetNetwork(targetSsid) {
-        if (!targetSsid) return
-        forgetProc.command = ["nmcli", "con", "delete", "id", targetSsid]
-        forgetProc.running = true
+        runAction("remove", targetSsid, ["nmcli", "con", "delete", "id", targetSsid])
     }
 
     property var timer: Timer {
@@ -99,28 +117,35 @@ QtObject {
         }
     }
 
-    // Active Wi-Fi connection parser
+    // O nome do perfil pode diferir do SSID. Leia a rede em uso uma vez
+    // por ciclo, mesmo que o nmcli devolva outras redes em linhas seguintes.
     property var activeProc: Process {
         id: wifiActiveProc
-        command: ["nmcli", "-t", "-e", "yes", "-f", "NAME,TYPE", "connection", "show", "--active"]
+        command: ["nmcli", "-t", "-e", "yes", "-f", "IN-USE,SSID,DEVICE", "device", "wifi", "list", "--rescan", "no"]
+        property string current: ""
+        property string device: ""
         stdout: SplitParser {
             onRead: data => {
-                const lines = data.split("\n")
-                let foundSsid = ""
-                for (let line of lines) {
-                    const fields = root.parseNmcliFields(line)
-                    if (fields.length >= 2 && (fields[1] === "802-11-wireless" || fields[1] === "wifi")) {
-                        foundSsid = fields[0].trim()
-                        break
-                    }
+                const fields = root.parseNmcliFields(data)
+                if (fields[0] === "*" && fields.length >= 3) {
+                    wifiActiveProc.current = fields[1]
+                    wifiActiveProc.device = fields[2]
                 }
-                root.ssid = foundSsid
-                if (!deviceProc.running) deviceProc.running = true
-                if (foundSsid === "") {
-                    root.activeDevice = ""
-                    root.currentIp = ""
-                    root.currentSignal = 0
-                }
+            }
+        }
+        onExited: code => {
+            root.ssid = code === 0 && root.available ? current : ""
+            root.activeDevice = root.ssid ? device : ""
+            current = ""
+            device = ""
+            if (root.activeDevice && !ipProc.running) {
+                ipProc.device = root.activeDevice
+                ipProc.buffer = ""
+                ipProc.exec(["ip", "-4", "-o", "addr", "show", "dev", root.activeDevice])
+            } else if (!root.activeDevice) {
+                root.currentIp = ""
+                root.currentSignal = 0
+                root.currentSecurity = ""
             }
         }
     }
@@ -128,7 +153,7 @@ QtObject {
     // IP address fetcher
     property var ipProcess: Process {
         id: ipProc
-        command: ["ip", "-4", "-o", "addr", "show", "dev", root.activeDevice]
+        property string device: ""
         property string buffer: ""
         stdout: SplitParser {
             onRead: data => {
@@ -136,6 +161,8 @@ QtObject {
             }
         }
         onExited: (code, status) => {
+            if (root.activeDevice !== device) return
+            let address = ""
             if (code === 0) {
                 const lines = ipProc.buffer.split("\n")
                 ipProc.buffer = ""
@@ -144,11 +171,12 @@ QtObject {
                     const parts = l.split(/\s+/)
                     const inetIndex = parts.indexOf("inet")
                     if (inetIndex >= 0 && parts[inetIndex + 1] && !parts[inetIndex + 1].startsWith("127.")) {
-                        root.currentIp = parts[inetIndex + 1].split("/")[0]
+                        address = parts[inetIndex + 1].split("/")[0]
                         break
                     }
                 }
             }
+            root.currentIp = address
         }
     }
 
@@ -163,14 +191,14 @@ QtObject {
         }
         onExited: (code, status) => {
             root.isScanning = false
-            if (code !== 0) return
-            
-            const raw = scanProc.buffer.trim()
+            if (!root.available) return
+            if (code !== 0) {
+                root.scanError = "Não foi possível buscar redes."
+                return
+            }
+            const lines = scanProc.buffer.split("\n")
             scanProc.buffer = ""
-            if (!raw) return
-
-            const lines = raw.split("\n")
-            const netMap = {}
+            const netMap = Object.create(null)
 
             for (let line of lines) {
                 if (!line.trim()) continue
@@ -178,13 +206,13 @@ QtObject {
                 if (parts.length >= 5) {
                     const inUse = parts[0].trim() === "*"
                     const bssid = parts[1].trim()
-                    const ssidName = parts[2].trim()
+                    const ssidName = parts[2]
                     const signal = parseInt(parts[3]) || 0
                     const security = parts.slice(4).join(":").trim()
 
                     if (!ssidName) continue // skip unnamed/hidden SSID
 
-                    if (!netMap[ssidName] || inUse || signal > netMap[ssidName].signal) {
+                    if (!netMap[ssidName] || inUse || (!netMap[ssidName].inUse && signal > netMap[ssidName].signal)) {
                         netMap[ssidName] = {
                             inUse: inUse,
                             bssid: bssid,
@@ -210,74 +238,25 @@ QtObject {
         }
     }
 
-    property var deviceProcess: Process {
-        id: deviceProc
-        command: ["nmcli", "-t", "-e", "yes", "-f", "DEVICE,TYPE,STATE", "device", "status"]
-        stdout: SplitParser {
-            onRead: data => {
-                let selected = ""
-                for (const line of data.split("\n")) {
-                    const fields = root.parseNmcliFields(line)
-                    if (fields.length >= 3 && (fields[1] === "wifi" || fields[1] === "802-11-wireless") && fields[2] === "connected") {
-                        selected = fields[0]
-                        break
-                    }
-                }
-                root.activeDevice = selected
-                if (selected) {
-                    ipProc.buffer = ""
-                    ipProc.command = ["ip", "-4", "-o", "addr", "show", "dev", selected]
-                    ipProc.running = true
-                }
-            }
-        }
-    }
-
-    // Connect Process
-    property var connectProcess: Process {
-        id: connectProc
-        stdinEnabled: true
+    property var actionProc: Process {
         property string pendingPassword: ""
         onStarted: {
             if (pendingPassword) write(pendingPassword + "\n")
             pendingPassword = ""
+            stdinEnabled = false
         }
-        property string targetSsid: ""
-        property string buffer: ""
-        stdout: SplitParser {
-            onRead: data => { connectProc.buffer += data + "\n" }
-        }
-        stderr: SplitParser {
-            onRead: data => { connectProc.buffer += data + "\n" }
-        }
-        onExited: (code, status) => {
+        onExited: code => {
+            pendingPassword = ""
             root.isConnecting = false
-            if (code === 0) {
-                root.lastError = ""
-                root.refresh()
-                root.scanNetworks(false)
+            if (code !== 0) {
+                root.lastError = root.actionType === "connect" ? "Não foi possível conectar à rede."
+                    : root.actionType === "disconnect" ? "Não foi possível desconectar da rede."
+                    : "Não foi possível esquecer a rede."
             } else {
-                root.lastError = connectProc.buffer.trim() || "Falha ao conectar na rede"
+                root.dismissNotice()
+                root.scanNetworks(false)
             }
-            connectProc.buffer = ""
-        }
-    }
-
-    // Disconnect Process
-    property var disconnProcess: Process {
-        id: disconnProc
-        onExited: (code, status) => {
             root.refresh()
-            root.scanNetworks(false)
-        }
-    }
-
-    // Forget Process
-    property var forgetProcess: Process {
-        id: forgetProc
-        onExited: (code, status) => {
-            root.refresh()
-            root.scanNetworks(false)
         }
     }
 }

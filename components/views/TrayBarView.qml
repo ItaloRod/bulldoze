@@ -1,4 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
@@ -9,183 +11,269 @@ Item {
 
     property var notifications
     property var toggleNotifications
+    property var network
+    property var audio
+    property real availableWidth: 360
+    property bool reduceMotion: false
+    property bool overflowOpen: false
+    signal overflowRequested(bool opened)
+    signal settingsRequested(string tab)
 
     property int menuOpenCount: 0
     readonly property bool isAnyMenuOpen: menuOpenCount > 0
-
-    Theme {
-        id: theme
-    }
-
-    readonly property int itemCount: (SystemTray.items && SystemTray.items.values) ? SystemTray.items.values.length : 0
+    readonly property alias overflowContainer: overflow
+    property var trayModel: SystemTray.items
+    readonly property var items: trayModel ? trayModel.values : []
+    readonly property int itemCount: items.length
+    readonly property int count: notifications ? notifications.count : 0
+    readonly property int cell: theme.minTarget
+    readonly property int step: cell + theme.spacingXs
     readonly property int paddingLeft: theme.spacingSm
     readonly property int paddingRight: theme.spacingSm
-    readonly property int idealWidth: (itemCount * 26) + (itemCount > 0 ? (itemCount * 6 + 8) : 0) + 26 + paddingLeft + paddingRight
+    // Reserve the bell, the divider and (if needed) the overflow button before
+    // distributing remaining space to status controls and application icons.
+    readonly property int bellWidth: cell + theme.spacingSm
+    readonly property int baseWidth: paddingLeft + paddingRight + bellWidth + 1 + theme.spacingXs
+    readonly property int slotsFit: Math.floor((availableWidth - baseWidth) / step)
+    readonly property bool hasOverflow: itemCount + 2 > slotsFit
+    readonly property bool compact: slotsFit < (hasOverflow ? 3 : 2)
+    readonly property int shownCount: compact ? 0 : Math.min(itemCount, Math.max(0, slotsFit - 2 - (hasOverflow ? 1 : 0)))
+    readonly property int idealWidth: compact ? bellWidth + cell + 2 * theme.spacingSm
+                                             : baseWidth + step * (shownCount + 2 + (hasOverflow ? 1 : 0))
+    readonly property string wifiLabel: !network || !network.hardwareEnabled ? "Wi-Fi indisponível"
+                                        : !network.enabled ? "Wi-Fi desligado"
+                                        : network.isConnecting ? "Wi-Fi conectando"
+                                        : network.ssid ? "Wi-Fi " + network.ssid : "Wi-Fi desconectado"
+    readonly property string wifiIcon: network && network.enabled && network.ssid ? "" : "󰖪"
+    readonly property string audioLabel: audio ? "Som, " + audio.label : "Som indisponível"
+
+    implicitWidth: idealWidth
+    implicitHeight: theme.notchHeight
+
+    Theme { id: theme }
+
+    function openOverflow() { overflowRequested(true) }
+    function closeOverflow() { overflowRequested(false) }
+
+    function openSettings(tab) {
+        if (overflowOpen) closeOverflow()
+        settingsRequested(tab)
+    }
+
+    onOverflowOpenChanged: {
+        if (overflowOpen) Qt.callLater(() => {
+            if (root.overflowOpen) wifiEntry.forceActiveFocus(Qt.TabFocusReason)
+        })
+    }
+
+    Keys.onEscapePressed: root.closeOverflow()
+
+    component TrayButton: Controls.Button {
+        id: button
+        property string glyph
+        property string label
+        property string imageSource
+        property bool expanded: false
+        implicitWidth: root.cell
+        implicitHeight: expanded ? 42 : root.cell
+        padding: 0
+        focusPolicy: expanded ? Qt.StrongFocus : Qt.NoFocus
+        Accessible.name: label
+        hoverEnabled: true
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
+        onActiveFocusChanged: {
+            if (expanded && activeFocus) {
+                const y0 = mapToItem(menuColumn, 0, 0).y
+                menuScroll.contentY = Math.max(0, Math.min(y0, Math.max(menuScroll.contentY, y0 + height - menuScroll.height)))
+            }
+        }
+        background: Rectangle {
+            color: button.down ? theme.activeFill : button.hovered ? theme.hoverFill : "transparent"
+            border.width: button.visualFocus ? 2 : 0
+            border.color: theme.focusColor
+            radius: theme.radiusItem
+            Behavior on color { enabled: !root.reduceMotion; ColorAnimation { duration: theme.animDurationMicro } }
+        }
+        contentItem: Item {
+            IconImage {
+                id: appIcon
+                x: (root.cell - width) / 2
+                anchors.verticalCenter: parent.verticalCenter
+                implicitSize: theme.iconSizeXl
+                source: button.imageSource
+                visible: button.imageSource.length > 0 && status === Image.Ready
+            }
+            Text {
+                anchors.centerIn: appIcon
+                visible: !appIcon.visible
+                text: button.glyph
+                font.family: theme.symbolFont
+                color: theme.textStrong
+                font.pixelSize: theme.iconSizeLg
+                Accessible.ignored: true
+            }
+            Text {
+                visible: button.expanded
+                anchors.left: appIcon.right
+                anchors.leftMargin: theme.spacingMd
+                anchors.right: parent.right
+                anchors.rightMargin: theme.spacingSm
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.label
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: theme.textStrong
+                font.pixelSize: theme.fontSizeLg
+                Accessible.ignored: true
+            }
+        }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+    }
+
+    component TrayApp: TrayButton {
+        id: tile
+        required property var modelData
+        label: modelData.title || modelData.tooltipTitle || modelData.id || "Aplicativo"
+        glyph: ""
+        imageSource: {
+            const icon = modelData.icon
+            if (!icon) return ""
+            if (icon.startsWith("/") || icon.startsWith("file://") || icon.startsWith("image://")) return icon
+            return Quickshell.iconPath(icon, true)
+        }
+        function showMenu() {
+            if (modelData.hasMenu && modelData.menu) appMenu.open()
+            else modelData.secondaryActivate()
+        }
+        onClicked: {
+            if (modelData.onlyMenu) showMenu()
+            else {
+                modelData.activate()
+                if (expanded) root.closeOverflow()
+            }
+        }
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) {
+                tile.showMenu()
+                event.accepted = true
+            }
+        }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: tile.showMenu()
+        }
+        QsMenuAnchor {
+            id: appMenu
+            menu: tile.modelData.hasMenu ? tile.modelData.menu : null
+            anchor.item: tile
+            onOpened: root.menuOpenCount++
+            onClosed: root.menuOpenCount = Math.max(0, root.menuOpenCount - 1)
+        }
+    }
 
     Row {
         anchors.centerIn: parent
-        spacing: 6
-
+        spacing: theme.spacingXs
         Repeater {
-            model: SystemTray.items
-
-            delegate: Item {
-                id: trayItemRoot
-                required property var modelData
-
-                width: 26
-                height: 26
-
-                Rectangle {
-                    id: itemTile
-                    anchors.fill: parent
-                    radius: theme.radiusSmall
-                    color: itemMouse.containsMouse ? theme.hoverFill : "transparent"
-                    border.width: 1
-                    border.color: itemMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                    scale: itemMouse.pressed ? 0.90 : (itemMouse.containsMouse ? 1.15 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color {
-                        ColorAnimation { duration: theme.animDurationFast }
-                    }
-                    Behavior on border.color {
-                        ColorAnimation { duration: theme.animDurationFast }
-                    }
-                    Behavior on scale {
-                        NumberAnimation {
-                            duration: theme.animDurationFast
-                            easing.type: Easing.OutBack
-                            easing.overshoot: theme.buttonOvershoot
-                        }
-                    }
-
-                    IconImage {
-                        id: itemIcon
-                        anchors.centerIn: parent
-                        width: 16
-                        height: 16
-                        source: {
-                            if (!modelData.icon) return "";
-                            if (modelData.icon.startsWith("/") || modelData.icon.startsWith("file://") || modelData.icon.startsWith("image://")) {
-                                return modelData.icon.startsWith("/") ? ("file://" + modelData.icon) : modelData.icon;
-                            }
-                            return Quickshell.iconPath(modelData.icon, "");
-                        }
-                    }
-
-                    MouseArea {
-                        id: itemMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.LeftButton) {
-                                modelData.activate();
-                            } else if (mouse.button === Qt.RightButton) {
-                                if (modelData.hasMenu && modelData.menu) {
-                                    menuAnchor.open();
-                                } else if (modelData.secondaryActivate) {
-                                    modelData.secondaryActivate();
-                                }
-                            }
-                        }
-                    }
-
-                    QsMenuAnchor {
-                        id: menuAnchor
-                        menu: (modelData.hasMenu && modelData.menu) ? modelData.menu : null
-                        anchor.item: itemTile
-                        onOpened: root.menuOpenCount++
-                        onClosed: root.menuOpenCount = Math.max(0, root.menuOpenCount - 1)
-                    }
+            model: root.items.slice(0, root.shownCount)
+            TrayApp {}
+        }
+        TrayButton {
+            visible: root.hasOverflow
+            label: "Mais itens da bandeja"
+            glyph: ""
+            onClicked: root.overflowRequested(!root.overflowOpen)
+        }
+        TrayButton {
+            visible: !root.compact
+            label: root.wifiLabel
+            glyph: root.wifiIcon
+            onClicked: root.openSettings("wifi")
+        }
+        TrayButton {
+            visible: !root.compact
+            label: root.audioLabel
+            glyph: root.audio ? root.audio.icon : "󰖁"
+            onClicked: root.openSettings("sound")
+        }
+        Rectangle {
+            visible: !root.compact
+            width: 1
+            height: 18
+            anchors.verticalCenter: parent.verticalCenter
+            color: theme.glassBorderStrong
+        }
+        TrayButton {
+            width: root.bellWidth
+            glyph: ""
+            label: root.count === 1 ? "1 notificação" : root.count + " notificações"
+            onClicked: if (root.toggleNotifications) root.toggleNotifications()
+            Rectangle {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                visible: root.count > 0
+                width: Math.max(height, badge.implicitWidth + 6)
+                height: 17
+                radius: height / 2
+                color: theme.focusColor
+                Text {
+                    id: badge
+                    anchors.centerIn: parent
+                    text: root.count
+                    color: theme.ink
+                    font.pixelSize: theme.fontSizeSm
+                    font.bold: true
+                    Accessible.ignored: true
                 }
             }
         }
+    }
 
-        // Separator between system tray and notification bell button
-        Rectangle {
-            width: 1
-            height: 14
-            anchors.verticalCenter: parent.verticalCenter
-            color: theme.glassBorderSubtle
-            visible: root.itemCount > 0
+    Item {
+        id: overflow
+        visible: root.overflowOpen
+        anchors.top: parent.bottom
+        anchors.topMargin: theme.spacingSm
+        anchors.right: parent.right
+        width: Math.min(280, (root.Window.window ? root.Window.window.width : 300) - 2 * theme.islandMargin)
+        height: Math.min(menuColumn.implicitHeight + 2 * theme.spacingMd, (root.Window.window ? root.Window.window.height : 480) * 0.7)
+        LiquidGlass {
+            anchors.fill: parent
+            radius: theme.radiusCard
+            reading: true
         }
-
-        // Notification Center Bell Tile
-        Item {
-            id: notifButtonContainer
-            width: 26
-            height: 26
-            anchors.verticalCenter: parent.verticalCenter
-
-            Rectangle {
-                id: notifTile
-                anchors.fill: parent
-                radius: theme.radiusSmall
-                color: notifMouse.containsMouse ? theme.hoverFill : "transparent"
-                border.width: 1
-                border.color: notifMouse.containsMouse ? theme.glassBorderStrong : "transparent"
-                scale: notifMouse.pressed ? 0.90 : (notifMouse.containsMouse ? 1.15 : 1.0)
-                transformOrigin: Item.Center
-
-                Behavior on color {
-                    ColorAnimation { duration: theme.animDurationFast }
+        Flickable {
+            id: menuScroll
+            anchors.fill: parent
+            anchors.margins: theme.spacingMd
+            contentHeight: menuColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            Controls.ScrollBar.vertical: Controls.ScrollBar {}
+            Column {
+                id: menuColumn
+                width: parent.width
+                TrayButton {
+                    id: wifiEntry
+                    width: parent.width
+                    expanded: true
+                    label: root.wifiLabel
+                    glyph: root.wifiIcon
+                    onClicked: root.openSettings("wifi")
                 }
-                Behavior on border.color {
-                    ColorAnimation { duration: theme.animDurationFast }
+                TrayButton {
+                    width: parent.width
+                    expanded: true
+                    label: root.audioLabel
+                    glyph: root.audio ? root.audio.icon : "󰖁"
+                    onClicked: root.openSettings("sound")
                 }
-                Behavior on scale {
-                    NumberAnimation {
-                        duration: theme.animDurationFast
-                        easing.type: Easing.OutBack
-                        easing.overshoot: theme.buttonOvershoot
-                    }
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: ""
-                    color: (root.notifications && root.notifications.hasNotifications) ? theme.textStrong : theme.textMuted
-                    font.pixelSize: 13
-                    renderType: Text.NativeRendering
-                }
-
-                // Unread Count Badge
-                Rectangle {
-                    anchors {
-                        top: parent.top
-                        right: parent.right
-                        topMargin: 0
-                        rightMargin: 0
-                    }
-                    width: (root.notifications && root.notifications.count > 9) ? 14 : 12
-                    height: 12
-                    radius: 6
-                    color: "#FF3B30"
-                    visible: Boolean(root.notifications && root.notifications.hasNotifications)
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.notifications ? (root.notifications.count > 99 ? "99+" : root.notifications.count) : ""
-                        color: "#FFFFFF"
-                        font.pixelSize: 8
-                        font.weight: Font.Bold
-                        renderType: Text.NativeRendering
-                    }
-                }
-
-                MouseArea {
-                    id: notifMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.toggleNotifications) {
-                            root.toggleNotifications()
-                        }
+                Repeater {
+                    model: root.overflowOpen ? root.items : []
+                    TrayApp {
+                        width: menuColumn.width
+                        expanded: true
                     }
                 }
             }

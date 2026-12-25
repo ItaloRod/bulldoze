@@ -3,47 +3,52 @@ import ".."
 
 Item {
     id: root
-
-    property var activateLauncher
-    property var activateWorkspace
     property var toggleNotifications
     property var toggleSettings
+    property bool compact: false
+    readonly property int contentCollapsedWidth: Math.ceil(row.implicitWidth + 28)
+    Theme { id: theme }
 
-    property var gaming
-    property var notifications
-    property var userProfile
-
-    Theme {
-        id: theme
-    }
-
-    readonly property int marginSpace: theme.contentInset * 2
-    readonly property int contentCollapsedWidth: Math.round(clockItem.implicitWidth + marginSpace + 16)
-
-    // Center: Clock & Date (Always locked to the physical horizontal center of the notch)
-    Clock {
-        id: clockItem
+    Row {
+        id: row
         anchors.centerIn: parent
+        spacing: 10
+
+        Clock {
+            anchors.verticalCenter: parent.verticalCenter
+            compact: root.compact
+        }
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 1
+            height: 20
+            color: theme.glassBorderStrong
+        }
+        Text {
+            text: ""
+            font.family: theme.symbolFont
+            font.pixelSize: 15
+            color: theme.textStrong
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Text {
+            text: "Controles"
+            visible: !root.compact
+            font.pixelSize: 14
+            font.weight: Font.DemiBold
+            color: theme.textStrong
+            anchors.verticalCenter: parent.verticalCenter
+        }
     }
 
-    MouseArea {
-        id: defaultBarClickArea
+    ActionButton {
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        hoverEnabled: true
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton) {
-                if (root.toggleNotifications) {
-                    root.toggleNotifications()
-                }
-            } else {
-                if (root.toggleSettings) {
-                    root.toggleSettings()
-                }
-            }
+        accessibleLabel: "Abrir controles"
+        flatSurface: true
+        onClicked: root.toggleSettings()
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: root.toggleNotifications()
         }
     }
 }
-
-

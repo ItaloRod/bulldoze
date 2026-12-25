@@ -8,6 +8,14 @@ QtObject {
     readonly property int maxBuffer: 25
     property var buffer: []
     property var timestamps: ({})
+    readonly property var tracked: serverInstance.trackedNotifications
+    property double now: Date.now()
+    property Timer ageTimer: Timer {
+        running: root.hasNotifications
+        repeat: true
+        interval: 30000
+        onTriggered: root.now = Date.now()
+    }
 
     readonly property var list: buffer
     readonly property int count: buffer ? buffer.length : 0
@@ -35,8 +43,8 @@ QtObject {
     }
 
     function syncFromTracked() {
-        if (!serverInstance || !serverInstance.trackedNotifications) return
-        let vals = serverInstance.trackedNotifications.values || serverInstance.trackedNotifications
+        if (!tracked) return
+        let vals = tracked.values
         if (vals && vals.length !== undefined && vals.length > 0) {
             let cur = []
             for (let i = vals.length - 1; i >= 0 && cur.length < maxBuffer; i--) {
@@ -83,7 +91,6 @@ QtObject {
         while (cur.length > root.maxBuffer) {
             let oldest = cur.pop()
             if (oldest) {
-                oldest.tracked = false
                 if (oldest.id !== undefined) delete root.timestamps[oldest.id]
                 try { oldest.dismiss() } catch(e) {}
             }
@@ -105,7 +112,6 @@ QtObject {
         let cur = root.buffer.slice()
         let topNotif = cur.shift() // Remove top of stack
         if (topNotif) {
-            topNotif.tracked = false
             if (topNotif.id !== undefined) delete root.timestamps[topNotif.id]
             try { topNotif.dismiss() } catch(e) {}
         }
@@ -132,7 +138,6 @@ QtObject {
 
     function dismiss(notif) {
         if (!notif) return
-        notif.tracked = false
         try {
             notif.dismiss()
         } catch(e) {}
@@ -144,7 +149,6 @@ QtObject {
         let cur = root.buffer.slice()
         for (let i = 0; i < cur.length; i++) {
             if (cur[i]) {
-                cur[i].tracked = false
                 try {
                     cur[i].dismiss()
                 } catch(e) {}
@@ -158,7 +162,7 @@ QtObject {
         if (!notif || notif.id === undefined) return ""
         let ts = root.timestamps[notif.id]
         if (!ts) return ""
-        let diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
+        let diffSec = Math.max(0, Math.floor((root.now - ts) / 1000))
         if (diffSec < 30) return "agora"
         if (diffSec < 60) return "há 1 min"
         if (diffSec < 3600) return "há " + Math.floor(diffSec / 60) + " min"
@@ -173,15 +177,16 @@ QtObject {
     function resolveIconSource(notif) {
         if (!notif) return ""
         let icon = notif.appIcon || notif.image || notif.desktopEntry || ""
+        if (icon.startsWith("image://icon/")) icon = icon.slice("image://icon/".length)
         if (icon) {
             if (icon.startsWith("/") || icon.startsWith("file://") || icon.startsWith("image://")) {
                 return icon.startsWith("/") ? ("file://" + icon) : icon
             }
-            let p = Quickshell.iconPath(icon, "")
+            let p = Quickshell.iconPath(icon, true)
             if (p !== "") return p
         }
         if (notif.appName) {
-            let p = Quickshell.iconPath(notif.appName.toLowerCase(), "")
+            let p = Quickshell.iconPath(notif.appName.toLowerCase(), true)
             if (p !== "") return p
         }
         return ""

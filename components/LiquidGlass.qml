@@ -6,7 +6,8 @@ Item {
     id: root
 
     property real radius: Math.min(width, height) / 2
-    property color fillColor: theme.glassFill
+    property bool reading: false
+    property color fillColor: reading ? theme.readingFill : theme.glassFill
     property bool shadowEnabled: true
     property color shadowColor: theme.shadowColor
     property real shadowRadius: theme.shadowRadius
@@ -31,7 +32,7 @@ Item {
             id: shadowCaster
             anchors.fill: parent
             radius: root.radius
-            color: root.fillColor
+            color: theme.shadowColor
             visible: false
         }
 
@@ -39,6 +40,7 @@ Item {
             anchors.fill: shadowCaster
             source: shadowCaster
             shadowEnabled: true
+            maskEnabled: false
             shadowColor: root.shadowColor
             shadowBlur: 0.8
             shadowHorizontalOffset: root.shadowOffsetX

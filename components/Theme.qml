@@ -1,6 +1,12 @@
 import QtQuick
 
 QtObject {
+    readonly property color focusColor: "#9EF1DB"
+    readonly property color ink: "#102036"
+    readonly property color readingFill: "#66000000"
+    readonly property int minTarget: 32
+    readonly property string symbolFont: "RobotoMono Nerd Font Propo"
+
     // -------------------------------------------------------------------------
     // 1. Surface & Glass Tokens (Hex #AARRGGBB)
     // -------------------------------------------------------------------------

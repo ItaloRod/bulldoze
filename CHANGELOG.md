@@ -4,6 +4,22 @@ Todas as mudanças notáveis no projeto **Bulldoze Desktop Shell** estão docume
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/) e este projeto adere ao [Versionamento Semântico](https://semver.org/).
 
+## [3.6] — Em validação
+
+### Interface e navegação
+
+- **Buscar**, **Controles** e o sino ficam no topo. O acesso ao perfil e às informações do sistema aparece no início dos controles. A ilha abre por clique ou após 250 ms de repouso do ponteiro. O painel mostra rede, Bluetooth e volume antes de abrir os detalhes.
+- A busca exibe os modos Aplicativos, Web e Comandos, mantém os prefixos existentes e indica a ação do resultado selecionado. A barra inferior identifica as áreas por número e mantém o acesso ao chat.
+- A bandeja reúne aplicativos, Wi-Fi, áudio e contagem de avisos. Os itens sem espaço ficam em um menu. A prévia de 4,5 s pausa durante a leitura. O histórico mantém até 25 avisos, com descarte individual e limpeza no rodapé.
+- Corrigido o descarte duplicado de notificações ao remover um cartão, esvaziar a lista ou exceder o limite.
+
+### Acessibilidade e sessão
+
+- Contornos de foco, nomes acessíveis e controles por teclado. As pílulas superiores foram reduzidas e o vidro recebeu uma camada neutra mais transparente. As preferências **Reduzir movimento** e **Abrir ao repousar o ponteiro** ficam em **Controles → Acessibilidade**.
+- Login e bloqueio compartilham o cartão de sessão, as mensagens de falha e a confirmação de energia. As integrações com greetd e PAM permanecem separadas.
+
+Veja a [proposta visual](docs/bulldoze-3.6.pdf) e o [registro de validação](docs/validacao-3.6.md). A autenticação real, os dispositivos físicos e a integração com o Hyprland precisam de verificação no ambiente de destino.
+
 ## [3.5.2] - 2026-12
 
 ### 💬 Chat, Configuração do Sistema e Melhorias de Integração

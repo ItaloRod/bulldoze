@@ -5,6 +5,7 @@ Row {
     id: root
 
     property bool isExpanded: false
+    property bool compact: false
 
     Theme {
         id: theme
@@ -24,7 +25,7 @@ Row {
         text: Qt.formatDateTime(clock.date, "HH:mm")
         color: theme.textStrong
 
-        font.pixelSize: theme.fontSizeMd
+        font.pixelSize: 14
         font.weight: Font.Bold
         renderType: Text.NativeRendering
     }
@@ -38,7 +39,8 @@ Row {
         }
         color: root.isExpanded ? theme.textMedium : theme.textMuted
 
-        font.pixelSize: theme.fontSizeXs
+        font.pixelSize: 13
+        visible: !root.compact
         font.weight: Font.Medium
         renderType: Text.NativeRendering
     }

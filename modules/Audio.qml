@@ -61,7 +61,7 @@ QtObject {
         onTriggered: root.refreshSinks()
     }
 
-    property var sinksProc: Process {
+    property var listOutputs: Process {
         id: sinksProc
         command: [decodeURIComponent(Qt.resolvedUrl("../scripts/bulldoze-audio.py").toString().replace("file://", "")), "sinks"]
         property string buffer: ""
@@ -84,7 +84,7 @@ QtObject {
         }
     }
 
-    property var setSinkProc: Process {
+    property var setOutput: Process {
         id: setSinkProc
         onExited: (code, status) => {
             root.refreshSinks()
