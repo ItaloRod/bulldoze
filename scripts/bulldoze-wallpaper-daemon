@@ -1,4 +1,4 @@
 #!/bin/bash
 # Bulldoze Wallpaper Engine Daemon
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 exec /usr/bin/python3 "$SCRIPT_DIR/bulldoze-wallpaper.py" daemon

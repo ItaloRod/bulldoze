@@ -49,17 +49,8 @@ Bulldoze is a cohesive, translucent, glassmorphic desktop interface composed of:
 ## 1.1 Fundamental Rule: FLOATING DYNAMIC ISLANDS & LIQUID GLASS
 
 - **Floating Dynamic Islands & Pills**: Shell components do **NOT attach physically to monitor bezels with concave flares**, and the full-screen 8px perimeter frame (`unifiedShape`) has been **completely removed**. The screen boundaries are 100% free and open. Every component floats as a discrete pill/island with an 8px margin (`islandMargin: 8`) from monitor edges.
-- **Unified Standard Shadow**: Every component features a uniform drop shadow:
-  - `shadowColor`: `#59000000` (~35% alpha black)
-  - `shadowRadius`: 20
-  - `shadowOffsetY`: 6
-  - `shadowOffsetX`: 0
-- **Liquid Glass Light Simulation**: Inspired by Apple's Liquid Glass, every pill surface incorporates:
-  1. Specular top rim highlight (`glassBorderTop: "#4DFFFFFF"`): a brilliant edge light simulating light reflecting off the top curved bevel.
-  2. Bottom rim highlight (`glassBorderBottom: "#14FFFFFF"`): a subtle rim light defining the lower edge.
-  3. Internal diffuse highlight (`glassHighlight: "#26FFFFFF"`): an internal top gradient glow simulating internal refraction through the glass lens.
-  4. Translucent glass fill: `#33000000` (Top Island, LockScreen, Greeter) / `#40000000` (Modals, cards, side/bottom pills).
-  5. Backdrop blur: native compositor blur or masked MultiEffect blur.
+- **Glass surfaces**: `LiquidGlass.qml` uses `glassFill` (`#1A000000`, about 10% black) and a soft shadow. `glassFillDark` (`#20000000`) is available for darker surfaces. Its border and QML highlight are disabled by default; individual wrappers can opt into a border.
+- **Compositor effects**: Hyprland provides blur. Hyprliquid can add refraction when configured for a layer; the appearance depends on the layer geometry and compositor settings.
 - **Pill vs. Island Radii**:
   - Small pills, toggles, capsule bars: `radius: height / 2` (`radiusPill: 9999`).
   - Expanded islands and large modals: `radiusIsland: 28` / `radiusIslandLarge: 32`.
@@ -118,10 +109,10 @@ personality
 
 ### The Physical Depth Stack
 ```text
-wallpaper → Hyprland native blur → 20%-25% translucent dark glass → subtle 1px white border (#24FFFFFF) → content
+wallpaper → Hyprland blur and optional Hyprliquid refraction → translucent glass fill → content
 ```
 
-The wallpaper remains crisp and visible through every surface in the system. Depth is created through optical transparency and subtle edge boundaries rather than heavy drop shadows or opaque solids.
+The wallpaper remains visible through translucent surfaces; the amount of blur depends on the compositor.
 
 ## 2.1 Forbidden Visual Directions
 
@@ -148,8 +139,8 @@ All components in the Bulldoze shell must consume tokens exclusively from `compo
 
 | Token | Value | Visual Purpose |
 | :--- | :--- | :--- |
-| `glassFill` | `#33000000` | ~20% alpha black (Top Island, LockScreen, Greeter) |
-| `glassFillDark` | `#40000000` | ~25% alpha black (Side pills, bottom launcher, cards, modals, popups, toasts) |
+| `glassFill` | `#1A000000` | ~10% alpha black; also used by `readingFill` |
+| `glassFillDark` | `#20000000` | ~12% alpha black for darker cards and surfaces |
 | `glassBorder` | `#24FFFFFF` | ~14% alpha white (Subtle 1px perimeter glass boundary) |
 | `glassBorderTop` | `#4DFFFFFF` | ~30% alpha white (Liquid Glass specular top rim light highlight) |
 | `glassBorderBottom` | `#14FFFFFF` | ~8% alpha white (Liquid Glass subtle bottom rim highlight) |
@@ -193,8 +184,8 @@ All components in the Bulldoze shell must consume tokens exclusively from `compo
 - `radiusIsland: 28px` --- Dynamic Island expanded panels (Central Launcher, bottom search).
 - `radiusIslandLarge: 32px` --- Centered LockScreen and Greeter floating cards.
 - `islandMargin: 8px` --- Standard floating clearance margin from monitor boundaries.
-- `shadowRadius: 20px` --- Blur radius of the unified drop shadow.
-- `shadowOffsetY: 6px` --- Vertical offset of the unified drop shadow (`shadowOffsetX: 0px`).
+- `shadowRadius: 16px` --- Shadow radius token.
+- `shadowOffsetY: 4px` --- Vertical offset of the shadow (`shadowOffsetX: 0px`).
 - `topIslandCollapsedWidth: 170px-200px` --- Idle top island capsule width (clock + date).
 - `topIslandExpandedWidth: 920px` --- Central Launcher width.
 - `topIslandHeight: 32px` --- Fixed single-line top island resting height.
@@ -219,7 +210,7 @@ All components in the Bulldoze shell must consume tokens exclusively from `compo
 Bulldoze defines animation durations in milliseconds. At 240Hz these durations correspond to the nominal frame counts below; actual frame pacing depends on the display, compositor, GPU load, and animation implementation. The tokens do not guarantee stutter-free rendering.
 - **Sticky Elastic Spring ("Pegajoso")**: Entrances and expansions use `Easing.OutBack` with overshoot tokens (`stickyOvershoot: 1.15`, `buttonOvershoot: 1.30`, LockScreen/Greeter overshoot: `1.25`) giving UI panels a tactile, organic landing feeling.
 - **Zero Heavy Render Passes**: Only `opacity`, local `Translate` (`x`, `y`), and `scale` transitions.
-- **Static Blur**: Blur is provided exclusively by Hyprland (`bulldoze-*` namespaces) and `LiquidGlass.qml` backdrop sampling. Blur radius is never dynamically animated in QML.
+- **Static Blur**: Blur is provided exclusively by Hyprland (`bulldoze-*` namespaces) ; `LiquidGlass.qml` does not sample the backdrop. Blur radius is never dynamically animated in QML.
 - **Asymmetric Motion**: Entrances use gentle elastic easing (`Easing.OutBack` / `Easing.OutCubic`) for perceived responsiveness and smoothness; exits are faster with direct decay (`Easing.InCubic` / `Easing.InQuad`).
 
 | Token | Duration | Easing Curve | Application |
@@ -413,6 +404,8 @@ This component remains in the repository but is not instantiated by the current 
 
 # 5. Compositor Blur Integration (Hyprland)
 
+The current `LiquidGlass.qml` defaults to no QML border or highlight. The local Hyprland setup uses blur size 2, two passes, and optionally Hyprliquid for `bulldoze-bar` and Kitty. The bar is one fullscreen layer containing multiple islands, so its refraction can differ from Kitty; its Hyprliquid edge highlight is disabled to avoid a screen outline. Session lock surfaces are separate. Hyprland and Kitty settings live outside this repository.
+
 Blur is provided natively by Hyprland to all Bulldoze surfaces through the Wayland layer shell namespace pattern:
 
 ```lua
@@ -422,7 +415,7 @@ hl.layer_rule({
         namespace = "bulldoze-.*",
     },
     blur = true,
-    ignore_alpha = 0.1,
+    ignore_alpha = 0.02,
 })
 ```
 
@@ -443,10 +436,10 @@ All windows define their matching layer namespace:
 # 6. Acceptance & Quality Criteria
 
 1. **System-wide Consistency**: All components consume colors, metrics, and radii strictly from `Theme.qml`.
-2. **Zero Opaque Solids**: No solid dark/blue fills; every surface is translucent glass (`#33000000` / `#40000000`) with native Hyprland blur.
-3. **1px Glass Boundaries**: All borders are exactly 1px subtle white strokes (`#24FFFFFF` / `#18FFFFFF` / `#36FFFFFF`).
+2. **Translucent Surfaces**: Main glass uses `#1A000000`, with `#20000000` available for darker surfaces.
+3. **Glass Boundaries**: The default glass surface has no QML outline; interactive controls may use borders.
 4. **Floating Dynamic Islands & Centered Cards**: Top Island, Tray, Workspaces, Audio, Notifications, and OSD float with 8px margin (`islandMargin: 8`). LockScreen and Greeter are centered floating cards.
-5. **Liquid Glass & Unified Standard Shadow**: Every surface implements Apple-style specular top rim highlight (`glassBorderTop`), bottom rim (`glassBorderBottom`), internal specular diffuse reflection (`glassHighlight`), and unified drop shadow (`#59000000`, radius 20, offset Y 6).
+5. **Glass and Shadow**: Compositor rules provide blur and optional refraction; `LiquidGlass.qml` provides a translucent fill and shadow.
 6. **Screen Boundary Freedom**: 100% free perimeter with zero frame and zero concave bezel curves.
 7. **Clean QML Code**: 0 syntax errors, 0 `qmllint` warnings.
 8. **Localization (pt-BR)**: 100% of text strings, dates, times, modal headers, action labels, placeholders, and tooltips across the entire QuickShell / Bulldoze environment MUST strictly be in Brazilian Portuguese (`pt-BR`). Dates must explicitly consume `Qt.locale("pt_BR")` (e.g. `clock.date.toLocaleDateString(Qt.locale("pt_BR"), ...)`).

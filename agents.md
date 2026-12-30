@@ -4,7 +4,7 @@
 **Bulldoze** é o Desktop Shell / Design System pessoal construído sobre:
 - **OS/Compositor**: Arch Linux + Hyprland (configurado exclusivamente em Lua: `~/.config/hypr/hyprland.lua`).
 - **Framework de Shell**: Quickshell 0.3.0 + QtQuick / QML (`~/.config/quickshell/bulldoze/`).
-- **Identidade Visual**: Glassmorphism e Liquid Glass. Elementos flutuantes em Dynamic Islands e pílulas (`LiquidGlass.qml`), 100% destacados das bordas físicas da tela com margem padrão de 8px (`islandMargin: 8`), sem moldura perimetral contínua e sem curvas côncavas aos bezels. Efeito Liquid Glass com pontos de luz especular superior (`glassBorderTop`), reflexo sutil inferior (`glassBorderBottom`), iluminação interna difusa (`glassHighlight`), sombra padrão unificada (`#59000000`, radius 20, offset Y 6) e blur nativo do Hyprland.
+- **Identidade Visual**: Glassmorphism e Liquid Glass. Elementos flutuantes em Dynamic Islands e pílulas (`LiquidGlass.qml`), 100% destacados das bordas físicas da tela com margem padrão de 8px (`islandMargin: 8`), sem moldura perimetral contínua e sem curvas côncavas aos bezels. Superfícies translúcidas com blur do Hyprland e integração opcional com Hyprliquid. `LiquidGlass.qml` desativa por padrão a borda e o realce desenhados em QML; a refração depende do compositor.
 
 ---
 
@@ -12,17 +12,17 @@
 
 ### 2.1 Superfícies, Tokens & Cores (`Theme.qml`)
 - **Formato de cor**: `#AARRGGBB` (QML).
-- `glassFill`: `#33000000` (vidro translúcido ~20% alpha para Top Island, LockScreen e Greeter).
-- `glassFillDark`: `#40000000` (vidro translúcido ~25% alpha para pílulas laterais, inferiores, modais, cards, popups).
+- `glassFill`: `#1A000000` (preto com ~10% de opacidade); `readingFill` usa o mesmo valor.
+- `glassFillDark`: `#20000000` (preto com ~12% de opacidade para superfícies escuras).
 - `glassBorder`: `#24FFFFFF` (borda perimetral sutil de 1px, 14% alpha).
 - `glassBorderTop`: `#4DFFFFFF` (realce especular superior estilo Liquid Glass, 30% alpha).
 - `glassBorderBottom`: `#14FFFFFF` (realce sutil inferior estilo Liquid Glass, 8% alpha).
 - `glassHighlight`: `#26FFFFFF` (refração interna difusa superior estilo Liquid Glass, 15% alpha).
 - `glassBorderSubtle`: `#18FFFFFF` (borda interna de 1px para itens e divisores, 9% alpha).
 - `glassBorderStrong`: `#36FFFFFF` (borda de foco / hover / ativo, 21% alpha).
-- `shadowColor`: `#59000000` (sombra padrão unificada, 35% alpha preto).
-- `shadowRadius`: 20 (raio de desfoque da sombra).
-- `shadowOffsetY`: 6 (deslocamento vertical da sombra, `shadowOffsetX: 0`).
+- `shadowColor`: `#1A000000` (sombra preta com ~10% de opacidade).
+- `shadowRadius`: 16 (token de raio da sombra).
+- `shadowOffsetY`: 4 (deslocamento vertical da sombra, `shadowOffsetX: 0`).
 - `itemFill`: `#10FFFFFF` (fundo sutil para botões e tiles inativos).
 - `hoverFill`: `#1CFFFFFF` (realce suave de hover).
 - `activeFill`: `#33FFFFFF` (realce de toggle ativo).
@@ -137,7 +137,7 @@ decoration = {
 hl.layer_rule({
     match = { namespace = "bulldoze-.*" },
     blur = true,
-    ignore_alpha = 0.1,
+    ignore_alpha = 0.02,
 })
 ```
 
@@ -152,7 +152,7 @@ hl.layer_rule({
 
 1. **Tokens Centralizados**: Valores visuais compartilhados devem vir de `Theme.qml`; exceções locais precisam ser justificadas pelo componente.
 2. **Liberdade Total das Bordas**: Remoção completa da moldura perimetral (`unifiedShape`) e de curvas côncavas aos bezels. Todos os componentes flutuam como Dynamic Islands ou pílulas com margem de 8px (`islandMargin: 8`).
-3. **Efeito Liquid Glass & Sombra Padrão**: Todos os componentes de vidro implementam pontos de luz especular superior (`glassBorderTop`), reflexo inferior (`glassBorderBottom`), refração difusa interna (`glassHighlight`) e a sombra unificada (`#59000000`, radius 20, offset Y 6).
+3. **Vidro e compositor**: `LiquidGlass.qml` usa preenchimento translúcido e sombra; borda e realce QML são opcionais e ficam desativados por padrão. O Hyprliquid é opcional e suas regras ficam na configuração externa do Hyprland.
 4. **Cards de Autenticação Centralizados**: LockScreen e Greeter flutuam perfeitamente centralizados vertical e horizontalmente na tela.
 5. **Movimento**: Entradas podem usar `Easing.OutBack` com overshoot controlado; a fluidez real depende do compositor, display e carga do sistema.
 6. **Zero Cores Sólidas Opacas & Zero Véus de Fundo**: Nenhuma superfície opaca preta/azul e nenhum véu artificial escurecendo o wallpaper do desktop, LockScreen ou Greeter. Apenas vidro translúcido com blur do compositor.

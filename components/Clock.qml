@@ -25,8 +25,8 @@ Row {
         text: Qt.formatDateTime(clock.date, "HH:mm")
         color: theme.textStrong
 
-        font.pixelSize: 14
-        font.weight: Font.Bold
+        font.pixelSize: 13
+        font.weight: Font.Medium
         renderType: Text.NativeRendering
     }
 
@@ -39,7 +39,7 @@ Row {
         }
         color: root.isExpanded ? theme.textMedium : theme.textMuted
 
-        font.pixelSize: 13
+        font.pixelSize: 12
         visible: !root.compact
         font.weight: Font.Medium
         renderType: Text.NativeRendering

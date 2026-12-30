@@ -412,7 +412,6 @@ ShellRoot {
 
                 mask: Region {
                     item: root.ownsPanel ? mainContainer : null
-                    Region { item: searchPill.visible ? searchPill : null }
                     Region { item: notchContainer.visible ? notchContainer : null }
                     Region { item: topTrayContainer.visible ? topTrayContainer : null }
                     Region { item: shell.isAudioBarOpen ? leftAudioBarContainer : null }
@@ -436,8 +435,8 @@ ShellRoot {
 
                 // Dynamic Island Top Bar Geometry & Animation (Collapsed vs Expanded Launcher)
                 property int collapsedWidth: (defaultBarView && defaultBarView.contentCollapsedWidth > 0) ? defaultBarView.contentCollapsedWidth : 170
-                property real targetNotchWidth: root.isLauncherOpen ? Math.max(0, Math.min(width - 2 * desktopTheme.islandMargin, Math.max(500, Math.round(width * 0.33)))) : collapsedWidth
-                property real targetNotchHeight: root.isLauncherOpen ? Math.max(0, Math.min(height - 2 * desktopTheme.islandMargin, Math.max(460, Math.round(height * 0.50)))) : desktopTheme.notchHeight
+                property real targetNotchWidth: root.isLauncherOpen ? Math.max(0, Math.min(width - 2 * desktopTheme.islandMargin, Math.max(560, Math.round(width * 0.33)))) : collapsedWidth
+                property real targetNotchHeight: root.isLauncherOpen ? Math.max(0, Math.min(height - 2 * desktopTheme.islandMargin, Math.max(540, Math.round(height * 0.55)))) : desktopTheme.notchHeight
 
                 property real animNotchWidth: targetNotchWidth
                 property real animNotchHeight: targetNotchHeight
@@ -564,20 +563,6 @@ ShellRoot {
                         visible: root.isTrayOpen
                         z: 89
                         onClicked: shell.closeTrayBar()
-                    }
-
-                    ActionButton {
-                        id: searchPill
-                        x: desktopTheme.islandMargin
-                        y: desktopTheme.islandMargin
-                        width: root.width < 700 ? height : 112
-                        height: desktopTheme.notchHeight
-                        visible: !shell.isFullscreenActive && !root.ownsPanel
-                        text: root.width < 700 ? "" : "Buscar"
-                        glyph: ""
-                        accessibleLabel: "Buscar aplicativos"
-                        background: LiquidGlass { reading: true }
-                        onClicked: shell.openSpotlight(root.modelData.name)
                     }
 
                     // Centered Spotlight Search Modal

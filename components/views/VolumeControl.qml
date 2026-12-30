@@ -23,8 +23,8 @@ RowLayout {
         visible: root.compact && root.width > 330
         text: "Som"
         color: theme.textStrong
-        font.pixelSize: 16
-        font.weight: Font.DemiBold
+        font.pixelSize: 14
+        font.weight: Font.Medium
     }
     Slider {
         id: slider
@@ -73,8 +73,8 @@ RowLayout {
     Text {
         text: !root.audio?.available ? "Sem áudio" : root.audio.muted ? "Mudo" : root.audio.volume + "%"
         color: theme.textStrong
-        font.pixelSize: 16
-        font.weight: Font.DemiBold
+        font.pixelSize: 14
+        font.weight: Font.Medium
     }
     ActionButton {
         id: details

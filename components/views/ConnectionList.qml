@@ -209,8 +209,8 @@ Flickable {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     text: card.label
-                                    font.pixelSize: theme.fontSizeXl
-                                    font.weight: Font.DemiBold
+                                    font.pixelSize: theme.fontSizeLg
+                                    font.weight: Font.Medium
                                     color: theme.textStrong
                                     maximumLineCount: 2
                                     elide: Text.ElideRight

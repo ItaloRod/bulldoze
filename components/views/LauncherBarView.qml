@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Controls.Basic
 import Quickshell
 import Quickshell.Io
 import ".."
@@ -296,8 +297,60 @@ FocusScope {
         }
     }
 
+    Rectangle {
+        id: navigationRail
+        x: 8
+        y: 8
+        width: 46
+        height: Math.max(0, parent.height - 16)
+        radius: 14
+        color: "#38202A32"
+        clip: true
+
+        Flickable {
+            anchors.fill: parent
+            contentHeight: navigationItems.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            Column {
+                id: navigationItems
+                width: parent.width
+                spacing: 2
+                Repeater {
+                    model: [
+                        { tab: "home", icon: "", name: "Início" },
+                        { tab: "profile", icon: "", name: "Perfil e sistema" },
+                        { tab: "sound", icon: "", name: "Som" },
+                        { tab: "wallpaper", icon: "", name: "Papel de parede" },
+                        { tab: "gaming", icon: "", name: "Jogos" },
+                        { tab: "wifi", icon: "", name: "Wi-Fi" },
+                        { tab: "bluetooth", icon: "", name: "Bluetooth" },
+                        { tab: "calendar", icon: "", name: "Calendário" },
+                        { tab: "power", icon: "", name: "Energia" }
+                    ]
+                    ActionButton {
+                        required property var modelData
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 40
+                        height: 38
+                        corner: 10
+                        glyph: modelData.icon
+                        accessibleLabel: modelData.name
+                        selected: root.activeCategory === modelData.tab
+                        bright: selected
+                        flatSurface: !selected
+                        ToolTip.visible: hovered
+                        ToolTip.text: accessibleLabel
+                        onClicked: root.categoryRequested(modelData.tab)
+                    }
+                }
+            }
+        }
+    }
+
     Column {
         anchors.fill: parent
+        anchors.leftMargin: 58
         spacing: 0
 
         Item {
@@ -319,20 +372,20 @@ FocusScope {
             Text {
                 x: 23
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.home
+                visible: false
                 text: ""
                 font.family: theme.symbolFont
                 font.pixelSize: 21
                 color: theme.focusColor
             }
             Text {
-                x: 58
-                width: Math.max(0, parent.width - (clockLabel.visible ? 200 : 120))
+                x: root.home ? 8 : 50
+                width: Math.max(0, parent.width - (clockLabel.visible ? 150 : 100))
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.titles[root.activeCategory] || "Controles"
                 elide: Text.ElideRight
-                font.pixelSize: 23
-                font.weight: Font.DemiBold
+                font.pixelSize: 16
+                font.weight: Font.Medium
                 color: theme.textStrong
             }
             SystemClock { id: clock; precision: SystemClock.Minutes }
@@ -343,7 +396,7 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.home && parent.width > 340
                 text: Qt.formatTime(clock.date, "hh:mm")
-                font.pixelSize: 17
+                font.pixelSize: 14
                 color: theme.textMedium
             }
             ActionButton {
@@ -676,8 +729,8 @@ FocusScope {
                                                 visible: !bigAvatarImg.visible
                                                 text: (root.prof && root.prof.initial) ? root.prof.initial : "U"
                                                 color: theme.textStrong
-                                                font.pixelSize: 28
-                                                font.weight: Font.Bold
+                                                font.pixelSize: 22
+                                                font.weight: Font.Medium
                                             }
                                         }
 
@@ -915,8 +968,8 @@ FocusScope {
                                                 renderType: Text.NativeRendering
                                                 text: homeTabContent.greetingPrefix
                                                 color: theme.textStrong
-                                                font.pixelSize: 22
-                                                font.weight: Font.Bold
+                                                font.pixelSize: 18
+                                                font.weight: Font.Medium
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
 
@@ -948,8 +1001,8 @@ FocusScope {
                                                 renderType: Text.NativeRendering
                                                 text: homeTabContent.greetingSuffix
                                                 color: theme.textStrong
-                                                font.pixelSize: 22
-                                                font.weight: Font.Bold
+                                                font.pixelSize: 18
+                                                font.weight: Font.Medium
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
                                         }
@@ -1029,8 +1082,8 @@ FocusScope {
                                             renderType: Text.NativeRendering
                                             text: Qt.formatTime(homeTabContent.currentTime, "hh:mm")
                                             color: theme.textStrong
-                                            font.pixelSize: 48
-                                            font.weight: Font.Bold
+                                            font.pixelSize: 38
+                                            font.weight: Font.Medium
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
 

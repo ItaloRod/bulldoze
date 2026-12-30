@@ -27,7 +27,7 @@ Button {
 
     background: Rectangle {
         radius: control.corner
-        color: control.bright ? (control.down ? "#76C7B4" : theme.focusColor)
+        color: control.bright ? (control.down ? "#D9D9D9" : theme.focusColor)
               : control.down ? theme.activeFill
               : control.hovered ? theme.hoverFill : control.flatSurface ? "transparent" : theme.itemFill
         border.width: control.visualFocus || control.selected ? 2 : 1
@@ -62,8 +62,8 @@ Button {
             Text {
                 id: caption
                 anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 14
-                font.weight: Font.DemiBold
+                font.pixelSize: 13
+                font.weight: Font.Medium
                 text: control.text
                 textFormat: Text.PlainText
                 color: control.foreground

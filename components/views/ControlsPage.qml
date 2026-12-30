@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Quickshell
 import ".."
 
 Flickable {
@@ -101,8 +102,8 @@ Flickable {
                     text: tile.text
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font.pixelSize: 17
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 14
+                    font.weight: Font.Medium
                     color: theme.textStrong
                 }
                 Text {
@@ -111,7 +112,7 @@ Flickable {
                     text: tile.detail
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font.pixelSize: 15
+                    font.pixelSize: 13
                     color: theme.textMedium
                 }
             }
@@ -133,13 +134,69 @@ Flickable {
         width: page.width
         spacing: 12
 
-        Tile {
+        ActionButton {
+            id: profileCard
             visible: page.home
             width: parent.width
-            text: page.userProfile?.privacyMode ? "Perfil e sistema" : (page.userProfile?.displayName || "Perfil e sistema")
-            detail: "Perfil e sistema"
-            glyph: ""
-            onClicked: page.openTab("profile", this)
+            height: 115
+            corner: 14
+            accessibleLabel: "Abrir perfil e sistema"
+            onClicked: page.openTab("profile", profileCard)
+            background: Rectangle {
+                radius: 14
+                color: "#68202B34"
+                border.color: profileCard.visualFocus ? theme.focusColor : theme.glassBorder
+                border.width: profileCard.visualFocus ? 2 : 1
+                clip: true
+                Image {
+                    anchors.fill: parent
+                    source: "file://" + Quickshell.env("HOME") + "/.cache/bulldoze/Wallpaper_greeter.png"
+                    fillMode: Image.PreserveAspectCrop
+                    opacity: 0.45
+                    asynchronous: true
+                }
+                Rectangle { anchors.fill: parent; color: "#660B1721"; radius: 14 }
+            }
+            contentItem: Item {
+                Rectangle {
+                    id: avatarCircle
+                    x: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 70; height: 70; radius: 35
+                    color: "#66303F50"
+                    border.width: 2; border.color: theme.focusColor
+                    clip: true
+                    Image {
+                        anchors.fill: parent
+                        source: page.userProfile?.hasAvatar ? "file://" + page.userProfile.avatarPath : ""
+                        fillMode: Image.PreserveAspectCrop
+                        visible: status === Image.Ready && !page.userProfile?.privacyMode
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: ""; font.family: theme.symbolFont; font.pixelSize: 27
+                        color: theme.textStrong
+                        visible: !page.userProfile?.hasAvatar || page.userProfile?.privacyMode
+                    }
+                }
+                Column {
+                    anchors.left: avatarCircle.right; anchors.leftMargin: 14
+                    anchors.right: parent.right; anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 5
+                    Text {
+                        width: parent.width; elide: Text.ElideRight
+                        text: page.userProfile?.privacyMode ? "Perfil e sistema" : (page.userProfile?.displayName || "Usuário")
+                        color: theme.textStrong; font.pixelSize: 15; font.weight: Font.Medium
+                    }
+                    Text {
+                        width: parent.width; elide: Text.ElideRight
+                        text: page.userProfile?.privacyMode ? "Perfil e sistema" : ("@" + (page.userProfile?.hostName || "bulldoze"))
+                        color: theme.textMedium; font.pixelSize: 13
+                    }
+                    Text { text: "Bulldoze • Perfil e sistema"; color: theme.textMedium; font.pixelSize: 12 }
+                }
+            }
         }
 
         ActionButton {
@@ -165,7 +222,7 @@ Flickable {
                     anchors.leftMargin: 52
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.textMedium
-                    font.pixelSize: 17
+                    font.pixelSize: 14
                     text: "Buscar aplicativos"
                 }
                 Text {
@@ -224,7 +281,7 @@ Flickable {
             visible: page.category === "sound"
             text: page.audio?.availableSinks.length ? "Saída de som" : "Nenhuma saída disponível"
             color: theme.textMedium
-            font.pixelSize: 17
+            font.pixelSize: 14
         }
         Repeater {
             model: page.category === "sound" ? page.audio?.availableSinks ?? [] : []
@@ -291,8 +348,8 @@ Flickable {
         Text {
             visible: page.home
             text: "Acessibilidade"
-            font.pixelSize: 18
-            font.weight: Font.DemiBold
+            font.pixelSize: 15
+            font.weight: Font.Medium
             color: theme.textStrong
         }
         Switch {

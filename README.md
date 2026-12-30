@@ -65,7 +65,13 @@ A ilha central também abre após 250 ms com o ponteiro sobre o relógio. Para u
 
 Use Tab e Shift + Tab nos controles. Esc volta de uma categoria para a tela inicial da ilha ou fecha o painel. Ao abrir avisos, as setas percorrem os cartões e Delete descarta o selecionado.
 
-As superfícies de leitura recebem vidro escuro local e contorno de foco verde-claro. O papel de parede continua visível ao redor delas. O idioma da interface é português brasileiro. Nomes de aplicativos, notificações e algumas mensagens vêm de serviços externos.
+As superfícies principais usam vidro preto translúcido, com 10% de opacidade, e foco branco. O papel de parede continua visível ao redor delas. O idioma da interface é português brasileiro. Nomes de aplicativos, notificações e algumas mensagens vêm de serviços externos.
+
+### Vidro e Hyprliquid
+
+O `LiquidGlass.qml` desenha as superfícies translúcidas; a refração e o blur dependem da configuração do compositor. Na configuração local usada neste desktop, o Hyprliquid aplica `liquid_glass` ao Kitty e à camada `bulldoze-bar`; o blur do Hyprland usa `size = 2` e `passes = 2`. O Kitty usa `background_opacity 0.10`. A camada principal do Quickshell ocupa a tela inteira e agrupa várias ilhas, por isso o efeito e seus contornos podem diferir de uma janela Kitty. O brilho de borda do plugin está desativado nessa camada para evitar um contorno na tela. A tela de bloqueio usa outro protocolo e não é abrangida pela regra da barra.
+
+As regras do Hyprland (`~/.config/hypr/hyprland.lua`), a configuração do Kitty e o plugin são externos a este repositório e não são instalados por ele. Após atualizar o Hyprland ou suas bibliotecas, reinicie a sessão e confira `hyprctl plugin list`; uma incompatibilidade de versão pode exigir reconstruir o plugin para a versão instalada.
 
 ---
 

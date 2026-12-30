@@ -13,9 +13,9 @@ Item {
     property real shadowRadius: theme.shadowRadius
     property real shadowOffsetY: theme.shadowOffsetY
     property real shadowOffsetX: theme.shadowOffsetX
-    property bool highlightEnabled: true
+    property bool highlightEnabled: false
     property real borderWidth: 1
-    property bool borderEnabled: true
+    property bool borderEnabled: false
 
     Theme {
         id: theme

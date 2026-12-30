@@ -5,7 +5,7 @@
 # =========================================================
 
 # 1. Captura o wallpaper limpo (sem hover) para Greeter/LockScreen e inicia o Wallpaper Engine
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 "$SCRIPT_DIR/capture-greeter-wallpaper" &
 
 # 5. Interface e serviços

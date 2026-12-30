@@ -18,27 +18,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             compact: root.compact
         }
-        Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 1
-            height: 20
-            color: theme.glassBorderStrong
-        }
-        Text {
-            text: ""
-            font.family: theme.symbolFont
-            font.pixelSize: 15
-            color: theme.textStrong
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        Text {
-            text: "Controles"
-            visible: !root.compact
-            font.pixelSize: 14
-            font.weight: Font.DemiBold
-            color: theme.textStrong
-            anchors.verticalCenter: parent.verticalCenter
-        }
+
     }
 
     ActionButton {

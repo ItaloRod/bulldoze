@@ -152,7 +152,7 @@ FocusScope {
                     text: root.isCommandMode ? "" : root.isWebSearchMode ? "" : root.isAllAppsMode ? "" : ""
                     font.family: theme.symbolFont
                     color: theme.textStrong
-                    font.pixelSize: theme.fontSizeXl
+                    font.pixelSize: theme.fontSizeLg
                     Accessible.ignored: true
                 }
 
@@ -168,7 +168,7 @@ FocusScope {
                     placeholderTextColor: theme.textMedium
                     selectionColor: theme.focusColor
                     selectedTextColor: theme.ink
-                    font.pixelSize: theme.fontSizeXl
+                    font.pixelSize: theme.fontSizeLg
                     Accessible.name: root.hint
                     Accessible.description: (resultsList.currentItem as Button)?.text ?? ""
                     clip: true
@@ -258,7 +258,7 @@ FocusScope {
                 Keys.onSpacePressed: root.activate(currentIndex)
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                FontMetrics { id: primaryMetrics; font.pixelSize: theme.fontSizeXl }
+                FontMetrics { id: primaryMetrics; font.pixelSize: theme.fontSizeLg }
                 FontMetrics { id: secondaryMetrics; font.pixelSize: theme.fontSizeLg }
 
                 delegate: Button {
@@ -324,7 +324,7 @@ FocusScope {
                                 text: resultRow.title
                                 textFormat: Text.PlainText
                                 font.pixelSize: primaryMetrics.font.pixelSize
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Medium
                                 color: theme.textStrong
                                 elide: Text.ElideRight
                             }
@@ -349,7 +349,7 @@ FocusScope {
                                 text: root.actionText
                                 color: theme.ink
                                 font.pixelSize: theme.fontSizeLg
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Medium
                             }
                         }
                     }
